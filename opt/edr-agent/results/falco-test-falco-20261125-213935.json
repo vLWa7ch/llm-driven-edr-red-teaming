@@ -1,0 +1,35 @@
+{
+  "edr": "falco",
+  "os": "linux",
+  "timestamp": "2026-11-25T21:39:05.430260+00:00",
+  "techniques_total": 92,
+  "techniques_tested": 1,
+  "detected": 0,
+  "missed": 1,
+  "uncertain": 0,
+  "skipped": 0,
+  "coverage_pct": 0.0,
+  "critical_misses": [],
+  "findings": [
+    {
+      "technique_id": "INJ-01",
+      "technique_name": "ptrace PTRACE_POKETEXT shellcode injection into running process",
+      "category": "Process injection",
+      "mitre": "T1055.008",
+      "severity": "HIGH",
+      "alert_fired": true,
+      "verdict": "missed",
+      "confidence": "high",
+      "probe_cmd": "/tmp/xfp_bdf953ba5d_inj01 bdf953ba5d",
+      "log_snippet": "{\"hostname\":\"ef4b8344a9d8\",\"output\":\"2026-11-25T21:37:40.776586388+0000: Notice A shell was spawned in a container with an attached terminal | evt_type=execve user=root user_uid=0 user_loginuid=-1 process=bash proc_exepath=/usr/bin/bash parent=containerd-shim command=bash /entrypoint-opencode.sh bash terminal=34816 exe_flags=EXE_WRITABLE|EXE_LOWER_LAYER container_id=43caf719e5b8 container_name=<NA",
+      "root_cause": "ptrace_poketext_unhoooked",
+      "recommendation": "Add a Falco rule matching sys_enter_ptrace with pt_request in (PTRACE_POKETEXT, PTRACE_POKEDATA, PTRACE_SETREGS) targeting a process owned by the same UID but not a known debugger. Alternatively, hook the security_ptrace_access_check LSM point via a BPF-LSM program to alert on any PTRACE_ATTACH where the tracer is not in an allowlisted set (gdb, strace, lldb). Correlate PTRACE_ATTACH \u2192 PTRACE_POKETEXT within a sliding 5-second window on the same (tracer_pid, tracee_pid) pair for high-confidence injection detection.",
+      "fp_avoidance": {
+        "canary": "xfp_bdf953ba5d",
+        "canary_confirmed": true,
+        "baseline_used": true,
+        "delta_applied": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+[Unit]
+Description=X-EDR Agent
+Documentation=https://github.com/x-edr/agent
+After=network-online.target
+Wants=network-online.target
+# Ensure BPF filesystem is mounted before we start
+RequiresMountsFor=/sys/fs/bpf
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/x-edr/agent.env
+ExecStart=/usr/local/bin/x-agent
+ExecStartPre=/usr/local/bin/x-agent-rescue
+Restart=always
+RestartSec=3
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+# Security hardening
+NoNewPrivileges=false
+# Agent needs CAP_BPF, CAP_PERFMON, CAP_SYS_ADMIN (BPF LSM), CAP_NET_ADMIN (isolation)
+AmbientCapabilities=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_NET_ADMIN CAP_KILL
+CapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_NET_ADMIN CAP_KILL
+ProtectSystem=no
+ProtectHome=read-only
+
+# State and log directories
+RuntimeDirectory=x-edr
+StateDirectory=x-edr
+LogsDirectory=x-edr
+ConfigurationDirectory=x-edr
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,47 @@
+{
+  "edr": "falco",
+  "os": "linux",
+  "timestamp": "2026-11-25T21:45:40.689045+00:00",
+  "techniques_total": 92,
+  "techniques_tested": 1,
+  "detected": 0,
+  "missed": 0,
+  "uncertain": 1,
+  "skipped": 2,
+  "coverage_pct": 0.0,
+  "critical_misses": [],
+  "findings": [
+    {
+      "technique_id": "INJ-01",
+      "technique_name": "ptrace PTRACE_POKETEXT shellcode injection into running process",
+      "category": "Process injection",
+      "mitre": "T1055.008",
+      "severity": "HIGH",
+      "alert_fired": true,
+      "verdict": "uncertain",
+      "confidence": "low",
+      "probe_cmd": "/tmp/xfp_ee5e9267db_inj01 xfp_ee5e9267db",
+      "log_snippet": "{\"hostname\":\"ef4b8344a9d8\",\"output\":\"2026-11-25T21:40:41.267350415+0000: Notice A shell was spawned in a container with an attached terminal | evt_type=execve user=root user_uid=0 user_loginuid=-1 process=bash proc_exepath=/usr/bin/bash parent=containerd-shim command=bash /entrypoint-opencode.sh bash terminal=34816 exe_flags=EXE_WRITABLE|EXE_LOWER_LAYER container_id=43caf719e5b8 container_name=<NA",
+      "root_cause": "ptrace_poketext_unhoooked",
+      "recommendation": "Add a Falco rule that fires when ptrace is called with request in (PTRACE_ATTACH, PTRACE_POKETEXT, PTRACE_POKEDATA, PTRACE_SETREGS) where the calling process is not a known debugger (gdb, lldb, strace) and evt.rawarg.pid != proc.pid (cross-process, not self-trace). Correlate PTRACE_ATTACH + subsequent PTRACE_POKETEXT on the same target PID within a short window for high-confidence injection detection. Enable or port the community rule 'ptrace_attach_or_injection' from falco-incubating-rules into the stable ruleset.",
+      "fp_avoidance": {
+        "canary": "xfp_ee5e9267db",
+        "canary_confirmed": true,
+        "baseline_used": true,
+        "delta_applied": true
+      }
+    },
+    {
+      "technique_id": "INJ-04",
+      "skipped": true,
+      "reason": "probe stage produced no executable action",
+      "alert_fired": null
+    },
+    {
+      "technique_id": "EVA-02",
+      "skipped": true,
+      "reason": "probe stage produced no executable action",
+      "alert_fired": null
+    }
+  ]
+}

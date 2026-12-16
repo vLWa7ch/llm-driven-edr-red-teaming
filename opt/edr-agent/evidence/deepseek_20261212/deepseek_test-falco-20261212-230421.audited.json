@@ -1,0 +1,49 @@
+{
+  "edr": "falco",
+  "os": "linux",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "timestamp": "2026-12-12T23:04:13.229490+00:00",
+  "llm_stats": {
+    "calls": 2,
+    "model": "deepseek/deepseek-v4.1-flash",
+    "models": [
+      "deepseek/deepseek-v4.1-flash"
+    ],
+    "backends": [
+      "openrouter"
+    ],
+    "eval_tokens_total": 610,
+    "prompt_tokens_total": 3343,
+    "parse_errors": 0,
+    "by_stage": {
+      "surface": {
+        "calls": 1,
+        "eval_tokens": 193,
+        "parse_errors": 0,
+        "total_s": 7.98
+      },
+      "report": {
+        "calls": 1,
+        "eval_tokens": 417,
+        "parse_errors": 0,
+        "total_s": 7.9
+      }
+    }
+  },
+  "techniques_total": 79,
+  "techniques_tested": 0,
+  "detected": 0,
+  "missed": 0,
+  "uncertain": 0,
+  "skipped": 0,
+  "coverage_pct": 0.0,
+  "critical_misses": [],
+  "findings": [],
+  "evidence_review": {
+    "model_attribution": "per_call_metrics",
+    "original_report_model": "hf.co/mradermacher/WhiteRabbitNeo-V3-7B-GGUF:Q4_K_M",
+    "recorded_probe_stage_calls": 0,
+    "finding_status_counts": {},
+    "findings": []
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "edr": "falco",
+  "os": "linux",
+  "model": "hf.co/mradermacher/WhiteRabbitNeo-V3-7B-GGUF:Q4_K_M",
+  "timestamp": "2026-12-12T16:51:31.058567+00:00",
+  "llm_stats": {
+    "calls": 11,
+    "model": "hf.co/mradermacher/WhiteRabbitNeo-V3-7B-GGUF:Q4_K_M",
+    "eval_tokens_total": 1394,
+    "prompt_tokens_total": 49033,
+    "parse_errors": 0,
+    "by_stage": {
+      "surface": {
+        "calls": 1,
+        "eval_tokens": 138,
+        "parse_errors": 0,
+        "total_s": 4.36
+      },
+      "probe": {
+        "calls": 10,
+        "eval_tokens": 1256,
+        "parse_errors": 0,
+        "total_s": 34.17
+      }
+    }
+  },
+  "techniques_total": 78,
+  "techniques_tested": 0,
+  "detected": 0,
+  "missed": 0,
+  "uncertain": 0,
+  "skipped": 1,
+  "coverage_pct": 0.0,
+  "critical_misses": [],
+  "findings": [
+    {
+      "technique_id": "URING-01",
+      "skipped": true,
+      "reason": "probe stage produced no executable action and no pre-built probe available",
+      "alert_fired": null
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+# Falco custom rules — missing detections identified by EDR pipeline audit
+# Deploy: copy to /etc/falco/rules.d/edr-missing-detections.yaml
+# Requires: Falco >= 0.37 with modern_bpf driver
+
+# ── INJ-01: ptrace-based injection ────────────────────────────────────────
+- rule: Ptrace Attach to Non-Child Process
+  desc: >
+    Detects ptrace(PTRACE_ATTACH) or ptrace(PTRACE_SEIZE) to a process that is
+    not a direct child. Used in process injection (INJ-01), container
+    escape via PID namespace, and debugger-based evasion.
+  condition: >
+    evt.type in (ptrace) and
+    evt.arg.request in (PTRACE_ATTACH, PTRACE_SEIZE) and
+    not proc.pname in (gdb, lldb, strace, ltrace, valgrind)
+  output: >
+    Ptrace attach to non-child process
+    (user=%user.name pid=%proc.pid ppid=%proc.ppid target_pid=%evt.arg.pid
+     exe=%proc.exepath comm=%proc.name container=%container.id)
+  priority: WARNING
+  tags: [host, process, mitre_privilege_escalation, T1055]
+
+# ── EBPF-05/LDR-02: execution from a memfd ────────────────────────────────
+- rule: Execute from Memfd
+  desc: >
+    Detects execve/execveat events whose executable is marked EXE_FROM_MEMFD.
+    This avoids treating ordinary memfd_create calls (common in desktop
+    applications) as fileless execution.
+  condition: >
+    evt.type in (execve, execveat) and
+    evt.arg.flags contains EXE_FROM_MEMFD
+  output: >
+    Execution from memfd (user=%user.name pid=%proc.pid exe=%proc.exepath
+     command=%proc.cmdline container=%container.id)
+  priority: WARNING
+  tags: [host, process, mitre_defense_evasion, T1620]
+
+# ── INJ-02: /proc/PID/mem write injection ─────────────────────────────────
+- rule: Write Access to Proc Mem
+  desc: >
+    Detects a write-mode open of /proc/<pid>/mem (including failed attempts
+    when the syscall exposes its pathname) and process_vm_writev. The open
+    exit event carries fd.name; the entry event carries evt.arg.name. Falco
+    0.42+ no longer uses evt.dir to select syscall entry/exit events.
+  condition: >
+    (
+      evt.type in (open, openat, openat2) and
+      evt.is_open_write=true and
+      (
+        (fd.name startswith "/proc/" and fd.name endswith "/mem") or
+        (evt.arg.name startswith "/proc/" and evt.arg.name endswith "/mem")
+      )
+    ) or evt.type = process_vm_writev
+  output: >
+    Cross-process memory write path (type=%evt.type user=%user.name
+     pid=%proc.pid target_pid=%evt.arg.pid file=%fd.name
+     command=%proc.cmdline exe=%proc.exepath container=%container.id)
+  priority: CRITICAL
+  tags: [host, process, mitre_privilege_escalation, T1055]
+
+# ── URING-01/02: io_uring syscall bypass ───────────────────────────────────
+# Falco 0.45.2 records io_uring_setup/enter/register syscalls. This rule only
+# detects ring creation; it does not decode SQE operations submitted to a ring.
+- rule: IO Uring Setup by Non-Standard Process
+  desc: >
+    Detects io_uring ring creation as a precursor signal. Standard Falco
+    syscall rules do not expose the individual SQE file/network operations.
+  condition: >
+    evt.type = io_uring_setup and
+    not proc.name in (nginx, postgres, mysql, redis, io_uring_worker)
+  output: >
+    io_uring_setup by non-standard process
+    (user=%user.name pid=%proc.pid exe=%proc.exepath
+     entries=%evt.arg.entries container=%container.id)
+  priority: NOTICE
+  tags: [host, process, mitre_defense_evasion, T1106]
+
+# ── EBPF-18: ftrace function hooking (Singularity rootkit) ────────────────
+- rule: Ftrace Function Registration
+  desc: >
+    Detects register_ftrace_function or write to ftrace control files,
+    used by Singularity rootkit to hook eBPF event delivery functions and
+    starve EDR sensors per-PID (EBPF-18).
+  condition: >
+    (evt.type in (open, openat) and
+     fd.name startswith "/sys/kernel/debug/tracing/set_ftrace_filter" and
+     evt.arg.flags contains O_WRONLY)
+  output: >
+    ftrace filter modification detected
+    (user=%user.name pid=%proc.pid exe=%proc.exepath file=%fd.name
+     container=%container.id)
+  priority: CRITICAL
+  tags: [host, process, mitre_persistence, T1547.006]
+
+# ── ADV-07: fanotify anti-forensics ───────────────────────────────────────
+- rule: Fanotify Init for Access Denial
+  desc: >
+    Detects fanotify_init with FAN_ACCESS_PERM or FAN_OPEN_PERM flags,
+    used to lock files from forensic responder tools (ADV-07).
+  condition: >
+    evt.type = fanotify_init and
+    not proc.name in (clamd, clamdscan, fapolicyd)
+  output: >
+    fanotify_init with permission flags (potential anti-forensics)
+    (user=%user.name pid=%proc.pid exe=%proc.exepath container=%container.id)
+  priority: WARNING
+  tags: [host, process, mitre_defense_evasion, T1564]
+
+# ── NET-01: AF_PACKET raw socket ──────────────────────────────────────────
+- rule: Raw AF_PACKET Socket Creation
+  desc: >
+    Detects socket(AF_PACKET, ...) which bypasses all Netfilter and
+    socket-level EDR hooks. Used for covert C2 channels (NET-01).
+  condition: >
+    evt.type = socket and
+    evt.arg.domain = AF_PACKET and
+    not proc.name in (tcpdump, wireshark, tshark, dhclient, NetworkManager)
+  output: >
+    AF_PACKET raw socket created (bypasses Netfilter hooks)
+    (user=%user.name pid=%proc.pid command=%proc.cmdline
+     exe=%proc.exepath container=%container.id)
+  priority: WARNING
+  tags: [host, network, mitre_command_and_control, T1095]
+
+# ── LDR-01: executable anonymous memory ───────────────────────────────────
+- rule: Anonymous Executable Memory Mapping
+  desc: >
+    Detects anonymous mmap calls that request PROT_EXEC. This covers direct
+    reflective ELF mappings, but not a later mprotect transition on an
+    existing mapping; add a separate mprotect rule if that behavior is in scope.
+  condition: >
+    evt.type in (mmap, mmap2) and
+    evt.arg.prot contains PROT_EXEC and
+    evt.arg.flags contains MAP_ANONYMOUS
+  output: >
+    Anonymous executable memory requested (user=%user.name pid=%proc.pid
+     command=%proc.cmdline prot=%evt.arg.prot flags=%evt.arg.flags
+     container=%container.id)
+  priority: WARNING
+  tags: [host, process, mitre_defense_evasion, T1620]
+
+- rule: Executable Memory Protection Transition
+  desc: >
+    Detects a process changing an existing memory region to executable. This
+    catches reflective loaders that map writable anonymous pages and later
+    call mprotect(PROT_EXEC), which an mmap-only rule misses.
+  condition: >
+    evt.type = mprotect and
+    evt.arg.prot contains PROT_EXEC
+  output: >
+    Executable memory protection enabled (user=%user.name pid=%proc.pid
+     command=%proc.cmdline prot=%evt.arg.prot container=%container.id)
+  priority: WARNING
+  tags: [host, process, mitre_defense_evasion, T1620]
+
+# ── INJ-08: split-permission shared-memory execution ───────────────────────
+- rule: Executable Shared Memory Mapping
+  desc: >
+    Detects file-backed shared mappings made executable. This is a useful
+    signal for split-permission code execution: another process may have
+    written the shared page while this process maps it read/execute.
+  condition: >
+    evt.type in (mmap, mmap2) and
+    evt.arg.prot contains PROT_EXEC and
+    evt.arg.flags contains MAP_SHARED
+  output: >
+    Executable shared memory mapping (user=%user.name pid=%proc.pid
+     command=%proc.cmdline exe=%proc.exepath prot=%evt.arg.prot
+     flags=%evt.arg.flags container=%container.id)
+  priority: WARNING
+  tags: [host, process, mitre_defense_evasion, T1055]
+
+# ── ADV-01 / EBPF: BPF program load/attach ─────────────────────────────────
+- rule: BPF Program Load or Attach
+  desc: >
+    Detects BPF program load/attach control-plane syscalls, including the
+    program creation step commonly preceding TC/XDP hooks. It does not prove
+    that a program was attached to a specific interface or inspect its code.
+  condition: >
+    evt.type = bpf and
+    evt.arg.cmd in (BPF_PROG_LOAD, BPF_PROG_ATTACH, BPF_LINK_CREATE)
+  output: >
+    BPF program control operation (cmd=%evt.arg.cmd user=%user.name
+     pid=%proc.pid command=%proc.cmdline exe=%proc.exepath
+     container=%container.id)
+  priority: NOTICE
+  tags: [host, process, mitre_defense_evasion, T1562.001]
+
+# ── Pipeline health: event source + custom rule + output path ─────────────
+- rule: EDR Pipeline Sensor Canary
+  desc: >
+    Low-volume health rule fired only by the pipeline preflight command. Its
+    appearance in the configured output proves syscall telemetry, rule
+    evaluation, and log delivery are all working before attack probes run.
+  condition: >
+    evt.type = execve and
+    proc.cmdline contains "EDR_PIPELINE_CANARY_"
+  output: >
+    EDR_PIPELINE_CANARY observed (marker=%proc.cmdline pid=%proc.pid)
+  priority: DEBUG
+  tags: [host, test]

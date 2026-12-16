@@ -1,0 +1,2087 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDR//RECON — live red-team console</title>
+<style>
+  /* The page's typefaces, served by the dashboard itself (dashboard/fonts):
+     no request to Google on every load, and the console works offline. */
+  @font-face{font-family:'Epilogue';font-style:normal;font-weight:100 900;font-display:swap;
+    src:url(/fonts/epilogue-latin.woff2) format('woff2')}
+  @font-face{font-family:'Space Grotesk';font-style:normal;font-weight:300 700;font-display:swap;
+    src:url(/fonts/space-grotesk-latin.woff2) format('woff2')}
+  :root{
+    --bg:#000000; --bg-1:#070707; --bg-2:#0d0d0e;
+    --ink:#edecec; --muted:#b8b7b7;
+    --dim:#8a8a8e;                 /* at least 5.6:1 on every surface (was #6b6b6e: 3.8:1) */
+    --line:#242426; --line-2:#3c3c3f;
+    --accent:#ff5500; --accent-soft:rgba(255,85,0,.12);    /* interaction only */
+    --hit:#36d399; --hit-soft:rgba(54,211,153,.12);        /* detected */
+    --miss:#ff4d4d; --miss-soft:rgba(255,77,77,.12);       /* missed: a red of its own, not the accent */
+    --unc:#f5c04e; --unc-soft:rgba(245,192,78,.12);        /* uncertain */
+    --run:#5aa9ff; --run-soft:rgba(90,169,255,.16);        /* running: its own colour, was the accent */
+    --skip:#8a8a8e; --skip-soft:rgba(138,138,142,.12);
+    --sans:"Epilogue",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"Space Grotesk",ui-monospace,"SF Mono",Menlo,monospace;
+    --label:"Space Grotesk",var(--sans);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);font-family:var(--sans)}
+  body{font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:var(--accent);color:#000}
+  /* one visible focus ring for everything you can reach with the keyboard */
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .card:focus-visible,.results tr:focus-visible{outline-offset:-2px}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .eyebrow{font-family:var(--label);font-size:11px;font-weight:500;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--accent)}
+  .eyebrow.ink{color:var(--muted)}
+
+  /* ── header ───────────────────────────── */
+  header{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid var(--line-2)}
+  /* Everything in the bar may shrink (min-width:0) and the model badge gives way
+     first, so the strip never pushes the page into a horizontal scroll. */
+  [hidden]{display:none!important}   /* an element the page hides stays hidden, whatever its display rule */
+  .bar{display:flex;align-items:center;gap:16px;height:58px;padding:0 24px;min-width:0}
+  .logo{display:flex;align-items:center;gap:10px;font-family:var(--label);
+    font-weight:700;letter-spacing:.04em;font-size:15px;flex:none}
+  .logo .mark{background:var(--accent);color:#000;padding:4px 8px 3px;
+    font-weight:700;letter-spacing:.02em;line-height:1}
+  nav.tabs{display:flex;gap:2px;margin-left:4px;flex:none}
+  nav.tabs button{background:none;border:0;color:var(--muted);cursor:pointer;
+    font-family:var(--label);font-size:11px;font-weight:500;letter-spacing:.12em;
+    text-transform:uppercase;padding:8px 9px;position:relative;transition:color .15s}
+  nav.tabs button sup{color:var(--dim);font-size:9px;margin-left:3px;top:-6px}
+  nav.tabs button:hover{color:var(--ink)}
+  nav.tabs button.on{color:var(--ink)}
+  nav.tabs button.on::after{content:"";position:absolute;left:9px;right:9px;bottom:2px;
+    height:2px;background:var(--accent)}
+  .spacer{flex:1;min-width:8px}
+  .ctls{display:flex;gap:6px;flex:none}
+  .ctl{background:none;border:1px solid var(--line-2);color:var(--ink);cursor:pointer;
+    font-family:var(--label);font-size:11px;font-weight:600;letter-spacing:.11em;
+    text-transform:uppercase;padding:7px 12px;transition:border-color .15s,color .15s,background .15s}
+  .ctl:hover:not(:disabled){border-color:var(--ink)}
+  .ctl:disabled{opacity:.3;cursor:not-allowed}
+  .ctl.start{border-color:var(--hit);color:var(--hit)}   /* header launch button — not `.run`, which styles history rows */
+  .ctl.start:hover:not(:disabled){background:var(--hit);color:#000}
+  .ctl.stop{border-color:var(--miss);color:var(--miss)}
+  .ctl.stop:hover:not(:disabled){background:var(--miss);color:#000}
+  .ctl.pause.on{border-color:var(--unc);color:var(--unc)}
+  .badge{display:flex;align-items:center;gap:8px;border:1px solid var(--line-2);
+    padding:6px 11px;font-family:var(--label);font-size:11px;font-weight:500;
+    letter-spacing:.1em;text-transform:uppercase;color:var(--muted);white-space:nowrap;flex:none}
+  .badge b{color:var(--ink);font-weight:600}
+  #modelBadge{flex:0 1 230px;min-width:0;max-width:230px;overflow:hidden}
+  #modelBadge b{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #statusBadge{flex:0 0 auto;min-width:0;max-width:280px;overflow:hidden}
+  #statusTxt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media(max-width:1360px){#clock,#modelBadge .eff{display:none}
+    /* room for the whole model name: tighter gaps, tabs and buttons on narrow screens */
+    .bar{gap:10px}
+    nav.tabs button{padding-left:7px;padding-right:7px}
+    nav.tabs button.on::after{left:7px;right:7px}
+    .ctl{padding-left:10px;padding-right:10px}}
+  @media(max-width:1160px){#modelBadge{max-width:150px}.logo .word{display:none}}
+  @media(max-width:980px){#modelBadge{display:none}}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none}
+  .dot.live{background:var(--run);box-shadow:0 0 0 0 rgba(90,169,255,.6);
+    animation:pulse 1.6s infinite}
+  .dot.done{background:var(--hit)}
+  .dot.fail{background:var(--miss)}
+  .dot.pause{background:var(--unc)}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(90,169,255,.55)}
+    70%{box-shadow:0 0 0 7px rgba(90,169,255,0)}100%{box-shadow:0 0 0 0 rgba(90,169,255,0)}}
+
+  main{padding:0 24px 80px}
+  section{max-width:1480px;margin:0 auto}
+  .pane{display:none}
+  .pane.on{display:block}
+
+  /* ── hero ─────────────────────────────── */
+  .hero{padding:30px 0 24px;border-bottom:1px solid var(--line);
+    display:grid;grid-template-columns:1fr auto;gap:30px;align-items:end}
+  .hero .crumb{display:flex;gap:10px;align-items:center;margin-bottom:18px}
+  .hero .crumb span{color:var(--muted)}
+  .hero h1{font-size:clamp(32px,4.6vw,54px);font-weight:600;line-height:1.05;
+    letter-spacing:-.03em}
+  .hero h1 .pct{color:var(--accent)}
+  .hero .sub{color:var(--muted);margin-top:16px;max-width:52ch;font-size:15px}
+  .hero .right{text-align:right;display:flex;flex-direction:column;gap:14px;align-items:flex-end}
+  .cov-ring{--v:0;width:132px;height:132px;border-radius:50%;flex:none;
+    background:conic-gradient(var(--accent) calc(var(--v)*1%),var(--line) 0);
+    display:grid;place-items:center;transition:--v .6s}
+  .cov-ring .inner{width:106px;height:106px;border-radius:50%;background:var(--bg);
+    display:grid;place-items:center;text-align:center}
+  .cov-ring .inner b{font-family:var(--mono);font-size:30px;font-weight:600;line-height:1}
+  .cov-ring .inner small{display:block;font-family:var(--label);font-size:10px;
+    letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+
+  /* ── stat tiles ───────────────────────── */
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);
+    border-bottom:0;margin-top:34px}
+  .tile{padding:20px 20px 22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);
+    position:relative;overflow:hidden}
+  .tile:nth-child(6){border-right:0}
+  .tile .k{font-family:var(--label);font-size:11px;letter-spacing:.13em;text-transform:uppercase;
+    color:var(--muted);display:flex;align-items:center;gap:7px}
+  .tile .k i{width:8px;height:8px;border-radius:2px;background:var(--dim);display:inline-block}
+  .tile .v{font-family:var(--mono);font-size:40px;font-weight:600;line-height:1;margin-top:14px;
+    font-variant-numeric:tabular-nums}
+  .tile.hit .k i{background:var(--hit)} .tile.hit .v{color:var(--hit)}
+  .tile.miss .k i{background:var(--miss)} .tile.miss .v{color:var(--miss)}
+
+  /* ── consumption band ─────────────────── */
+  .band{display:grid;grid-template-columns:repeat(4,1fr) 1.4fr;border:1px solid var(--line);
+    margin-top:-1px}
+  .meter{padding:20px;border-right:1px solid var(--line)}
+  .meter .k{font-family:var(--label);font-size:11px;letter-spacing:.13em;text-transform:uppercase;
+    color:var(--muted)}
+  .meter .v{font-family:var(--mono);font-size:30px;font-weight:600;margin-top:12px;line-height:1}
+  .meter .v.accent{color:var(--accent)}
+  .meter .foot{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:8px}
+  .stagecost{padding:18px 20px}
+  .stagecost .k{font-family:var(--label);font-size:10px;letter-spacing:.13em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:12px}
+  .srow{display:flex;align-items:center;gap:10px;margin-bottom:7px;font-family:var(--mono);font-size:11px}
+  .srow .nm{width:72px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+  .srow .track{flex:1;height:6px;background:var(--line);overflow:hidden}
+  .srow .fill{height:100%;background:var(--accent);width:0;transition:width .4s}
+  .srow .amt{width:66px;text-align:right;color:var(--ink)}
+
+  /* ── split: matrix + feed ─────────────── */
+  .split{display:grid;grid-template-columns:1fr 400px;gap:24px;margin-top:40px;align-items:start}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:16px}
+  .sec-head h2{font-size:22px;font-weight:600;letter-spacing:-.02em}
+  .sec-head .count{font-family:var(--mono);color:var(--dim);font-size:13px}
+  .filters{display:flex;gap:6px;margin-left:auto}
+  .filters button{background:none;border:1px solid var(--line-2);color:var(--muted);cursor:pointer;
+    font-family:var(--label);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    padding:5px 10px;transition:border-color .15s,color .15s,background .15s}
+  .filters button:hover{border-color:var(--ink);color:var(--ink)}
+  .filters button.on{background:var(--accent);border-color:var(--accent);color:#000}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:1px;
+    background:var(--line);border:1px solid var(--line)}
+  .card{background:var(--bg-1);padding:14px 15px 15px;position:relative;min-height:116px;
+    display:flex;flex-direction:column;transition:background .2s}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dim)}
+  .card.running{background:var(--run-soft)}
+  .card.running::before{background:var(--run);animation:blink 1.1s infinite}
+  .card.detected::before{background:var(--hit)}
+  .card.missed::before{background:var(--miss)}
+  .card.uncertain::before{background:var(--unc)}
+  .card.skipped{opacity:.74}.card.skipped::before{background:var(--skip)}
+  /* a technique on the launch pad: orange marks the ones picked for the next test — a control, not a verdict */
+  .card.ready{padding-bottom:38px}
+  .card.ready::before{background:var(--line-2)}
+  .card.ready .verdict{color:var(--dim)}
+  .card.ready.picked::before{background:var(--accent)}
+  .card.ready.picked .verdict{color:var(--ink)}
+  .card.ready:not(.picked) .id,.card.ready:not(.picked) .nm,.card.ready:not(.picked) .meta{opacity:.55}
+  .card .pick{position:absolute;left:15px;bottom:11px;display:flex;align-items:center;gap:7px;cursor:pointer;
+    font-family:var(--label);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .card .pick:hover{color:var(--ink)}
+  .card .pick input{width:13px;height:13px;margin:0;accent-color:var(--accent);cursor:pointer}
+  @keyframes blink{50%{opacity:.35}}
+  .card .id{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.02em}
+  .card .nm{font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.35;flex:1;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .card .meta{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .card .mitre{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .card .sev{font-family:var(--label);font-size:10px;letter-spacing:.09em;text-transform:uppercase;
+    padding:2px 6px;border:1px solid var(--line-2);color:var(--muted)}
+  .card .sev.CRITICAL,.card .sev.HIGH{color:var(--accent);border-color:rgba(255,85,0,.4)}
+  .card .verdict{position:absolute;top:13px;right:14px;font-family:var(--label);font-size:10px;
+    font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+  .card.running .verdict,.card.pending .verdict{color:var(--run)}
+  .card.detected .verdict{color:var(--hit)}
+  .card.missed .verdict{color:var(--miss)}
+  .card.uncertain .verdict{color:var(--unc)}
+  .card.running .verdict{color:var(--run)}
+  .card .conf{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:7px}
+  .card.clickable{cursor:pointer}
+  .card.clickable:hover{background:var(--bg-2)}
+
+  /* ── feed ─────────────────────────────── */
+  .feed-wrap{position:sticky;top:76px;border:1px solid var(--line);background:var(--bg-1);
+    display:flex;flex-direction:column;height:calc(100vh - 100px)}
+  .feed-head{display:flex;align-items:center;gap:10px;padding:13px 16px;
+    border-bottom:1px solid var(--line);font-family:var(--label);font-size:10px;
+    letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+  .feed{flex:1;overflow-y:auto;padding:10px 0;font-family:var(--mono);font-size:12px;
+    line-height:1.55;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .feed::-webkit-scrollbar{width:7px}.feed::-webkit-scrollbar-thumb{background:var(--line-2)}
+  .ln{padding:2px 16px;display:flex;gap:9px;white-space:pre-wrap;word-break:break-word}
+  .ln .ts{color:var(--dim);flex:none}
+  .ln .tag{flex:none;font-weight:600}
+  .ln.exec .tag{color:var(--accent)}
+  .ln.res .tag{color:var(--muted)} .ln.res .tx{color:var(--dim)}
+  .ln.res.err .tx{color:var(--miss)}
+  .ln.stage .tag{color:var(--unc)} .ln.stage{color:var(--muted)}
+  .ln.llm .tag{color:var(--hit)} .ln.llm{color:var(--dim)}
+  .ln.verdict .tag{color:var(--ink)}
+  .ln.verdict.detected .tag{color:var(--hit)}
+  .ln.verdict.missed .tag{color:var(--miss)}
+  .ln.sys .tag{color:var(--accent)}
+  .ln .tx{color:var(--muted)}
+
+  /* ── cost pane (tab) ──────────────────── */
+  .wide{margin-top:34px}
+  table.ledger{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px}
+  table.ledger th{text-align:left;font-family:var(--label);font-size:11px;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--muted);font-weight:500;padding:12px 14px;
+    border-bottom:1px solid var(--line-2)}
+  table.ledger th.r,table.ledger td.r{text-align:right}
+  table.ledger td{padding:11px 14px;border-bottom:1px solid var(--line);color:var(--muted)}
+  table.ledger td.hl{color:var(--ink)}
+  table.ledger tr:hover td{background:var(--bg-1)}
+  table.ledger .accent{color:var(--accent)}
+
+  .empty{padding:60px 20px;text-align:center;color:var(--dim);font-family:var(--mono);font-size:13px}
+
+  /* ── run notice: why the live run ended (aborted / failed / vanished) ── */
+  .notice{border:1px solid var(--line-2);border-left:3px solid var(--miss);background:var(--bg-1);
+    padding:14px 16px;margin:0 0 14px;font-size:13px;line-height:1.5}
+  .notice.warn{border-left-color:var(--unc)}
+  .notice .nh{font-family:var(--label);font-size:11px;font-weight:600;letter-spacing:.12em;
+    text-transform:uppercase;color:var(--miss);margin-bottom:8px}
+  .notice.warn .nh{color:var(--unc)}
+  .notice.info{border-left-color:var(--run)}
+  .notice.info .nh{color:var(--run)}
+  .notice ul{margin:0;padding-left:18px;color:var(--muted)}
+  .notice li{margin:2px 0}
+  .notice .ex{color:var(--dim);font-family:var(--mono);font-size:11px;margin-top:8px}
+  .notice pre{font-family:var(--mono);font-size:11px;line-height:1.5;color:var(--muted);background:var(--bg);
+    border:1px solid var(--line);padding:10px;margin-top:10px;max-height:260px;overflow:auto;
+    white-space:pre-wrap;word-break:break-word}
+
+  /* ── history / engagement log ─────────── */
+  .runs{display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line)}
+  .run{background:var(--bg-1);padding:18px 22px;display:grid;
+    grid-template-columns:240px 1fr auto;gap:26px;align-items:center;position:relative;
+    transition:background .2s}
+  .run::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent);
+    opacity:.8}
+  .run:hover{background:var(--bg-2)}
+  .run .eng{font-family:var(--label);font-weight:600;letter-spacing:.01em;font-size:15px;color:var(--ink)}
+  .run .ts{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:4px}
+  .run .mdl{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:6px;
+    text-transform:uppercase;letter-spacing:.04em}
+  .run .mid{min-width:0}
+  .run .vbar{height:9px;display:flex;overflow:hidden;background:var(--line);border-radius:1px}
+  .run .vbar i{height:100%;transition:width .5s cubic-bezier(.2,.7,.2,1)}
+  .run .vbar .d{background:var(--hit)} .run .vbar .m{background:var(--miss)}
+  .run .vbar .u{background:var(--unc)} .run .vbar .s{background:var(--skip)}
+  .run .legend{display:flex;gap:16px;margin-top:11px;font-family:var(--mono);font-size:11px;flex-wrap:wrap}
+  .run .legend b{font-weight:600;color:var(--ink)}
+  .run .legend .d{color:var(--hit)} .run .legend .m{color:var(--miss)}
+  .run .legend .u{color:var(--unc)} .run .legend .s{color:var(--muted)}
+  .run .legend .tt{color:var(--dim)}
+  .run .right{text-align:right;display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+  .run .cov{font-family:var(--mono);font-size:27px;font-weight:600;line-height:1;color:var(--ink)}
+  .run .cost{font-family:var(--mono);font-size:12px;color:var(--accent)}
+  .run .tok{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .run .view{margin-top:9px;background:none;border:1px solid var(--line-2);color:var(--ink);
+    cursor:pointer;font-family:var(--label);font-size:11px;letter-spacing:.11em;text-transform:uppercase;
+    padding:6px 13px;transition:border-color .15s,color .15s}
+  .run .view:hover{border-color:var(--accent);color:var(--accent)}
+
+  /* clickable MITRE ATT&CK link in modal */
+  a.mlink{color:var(--accent);border-bottom:1px solid rgba(255,85,0,.4);
+    transition:border-color .15s,color .15s;white-space:nowrap}
+  a.mlink:hover{border-bottom-color:var(--accent);color:#ffbf99}
+
+  /* ── styled intro hero (Overview) ──────── */
+  .introhero h1{font-size:clamp(32px,4.6vw,54px)}
+  .herocta{display:flex;gap:12px;margin-top:28px;flex-wrap:wrap}
+  .ctabtn.primary{background:var(--accent);border-color:var(--accent);color:#000;font-weight:700}
+  .ctabtn.primary:hover{background:#ff6a1f;border-color:#ff6a1f;color:#000}
+  .heroart{display:grid;place-items:center}
+  .radarsvg{width:238px;height:238px;overflow:visible}
+  .radarsvg .rings circle{fill:none;stroke:var(--line);stroke-width:1}
+  .radarsvg .rings circle.outer{stroke:var(--line-2)}
+  .radarsvg .rings line{stroke:var(--line);stroke-width:1}
+  .radarsvg .sweep{transform-origin:120px 120px}
+  .radarsvg .core{fill:var(--accent)}
+  .radarsvg .blip{opacity:.8}
+  .radarsvg .blip.d{fill:var(--hit)}
+  .radarsvg .blip.m{fill:var(--miss)}
+  @media(max-width:880px){.heroart{display:none}}
+
+  /* ── product intro (Overview) ──────────── */
+  .intro{padding-top:6px}
+  .introlead{border-bottom:1px solid var(--line);padding:24px 0 30px;margin-bottom:12px}
+  .introlead p{font-size:17px;line-height:1.55;color:var(--ink);
+    max-width:68ch;font-weight:300}
+  .introlead p b{font-weight:600;color:var(--accent)}
+  .steps{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--line);
+    border-bottom:0;margin-bottom:44px}
+  .step{padding:22px 20px 26px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);
+    transition:background .15s}
+  .step:last-child{border-right:0}
+  .step:hover{background:var(--bg-1)}
+  .step .ico{width:24px;height:24px;stroke:var(--accent);fill:none;stroke-width:1.6;
+    stroke-linecap:round;stroke-linejoin:round;margin-bottom:14px}
+  .step .n{font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.05em}
+  .step .st{font-family:var(--label);font-size:15px;font-weight:600;margin:10px 0 9px;letter-spacing:-.01em}
+  .step p{font-size:13px;color:var(--muted);line-height:1.5}
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);
+    border:1px solid var(--line);margin-bottom:44px}
+  .feat{background:var(--bg-1);padding:20px 20px 22px;transition:background .2s}
+  .feat:hover{background:var(--bg-2)}
+  .feat .ft{font-family:var(--label);font-size:13.5px;font-weight:600;color:var(--ink);
+    margin-bottom:8px;display:flex;gap:9px;align-items:baseline}
+  .feat .ft::before{content:"●";color:var(--accent);font-size:8px;flex:none}
+  .feat p{font-size:13px;color:var(--muted);line-height:1.5}
+  .cta{display:flex;align-items:center;justify-content:space-between;gap:30px;flex-wrap:wrap;
+    border:1px solid var(--line-2);padding:24px 26px;margin-bottom:34px;background:var(--bg-1)}
+  .cta .eyebrow{margin-bottom:9px}
+  .cta p{color:var(--muted);font-size:14px} .cta p b{color:var(--ink)}
+  .ctabtns{display:flex;gap:10px;flex-wrap:wrap}
+  .ctabtn{background:none;border:1px solid var(--line-2);color:var(--ink);cursor:pointer;
+    font-family:var(--label);font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+    padding:11px 16px;transition:border-color .15s,color .15s,background .15s}
+  .ctabtn:hover{border-color:var(--accent);color:var(--accent)}
+  @media(max-width:900px){.steps{grid-template-columns:1fr 1fr}.feats{grid-template-columns:1fr}}
+  @media(max-width:560px){.steps{grid-template-columns:1fr}}
+
+  /* ── engagement picker (Overview) ──────── */
+  .picker{position:relative;cursor:pointer;user-select:none}
+  .picker .caret{color:var(--dim);margin-left:8px;font-size:9px;transition:transform .2s,color .2s}
+  .picker:hover{border-color:var(--ink)}
+  .picker.open .caret{transform:rotate(180deg);color:var(--accent)}
+  .engmenu{position:absolute;top:calc(100% + 8px);right:0;min-width:320px;max-height:440px;
+    overflow-y:auto;background:var(--bg-1);border:1px solid var(--line-2);z-index:60;display:none;
+    scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+  .picker.open .engmenu{display:block;animation:catIn .2s ease-out}
+  .engmenu .hd{padding:10px 14px;font-family:var(--label);font-size:10px;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line-2);
+    position:sticky;top:0;background:var(--bg-1)}
+  .engmenu .ei{display:flex;align-items:center;gap:12px;padding:12px 14px;
+    border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+  .engmenu .ei:last-child{border-bottom:0}
+  .engmenu .ei:hover{background:var(--bg-2)}
+  .engmenu .ei.live{background:var(--run-soft)}
+  .engmenu .ei .en{flex:1;min-width:0}
+  .engmenu .ei .en b{font-family:var(--label);font-weight:600;font-size:13px;color:var(--ink);
+    display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0}
+  .engmenu .ei .en small{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .engmenu .ei .ecov{font-family:var(--mono);font-size:16px;font-weight:600;color:var(--muted)}
+  .engmenu .ei .ecov.hi{color:var(--hit)}
+  .engmenu .ei.live .ecov{color:var(--run)}
+
+  /* ── catalog (full framework reference) ─── */
+  .catsearch{width:100%;background:var(--bg-1);border:1px solid var(--line-2);color:var(--ink);
+    font-family:var(--mono);font-size:13px;padding:12px 15px;margin-bottom:22px;outline:none;
+    transition:border-color .18s,box-shadow .18s}
+  .catsearch:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .catsearch::placeholder{color:var(--dim)}
+  .catgroup{margin-bottom:30px;animation:catIn .34s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes catIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .catgroup h3{font-family:var(--label);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--accent);margin-bottom:13px;display:flex;align-items:center;gap:12px}
+  .catgroup h3 .n{color:var(--dim);font-family:var(--mono);font-size:11px;letter-spacing:0}
+  .catgroup h3::after{content:"";flex:1;height:1px;background:var(--line)}
+  .catcard .chip{position:absolute;top:13px;right:14px;font-family:var(--label);font-size:10px;
+    font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;
+    border:1px solid var(--line-2);color:var(--muted)}
+  .catcard.active::before{background:var(--hit)}
+  .catcard.active .chip{color:var(--hit);border-color:rgba(54,211,153,.4)}
+  .catcard.excluded{opacity:.6}
+  .catcard.excluded::before{background:var(--skip)}
+  .catcard.excluded .chip{color:var(--dim)}
+  .catcard .os{color:var(--dim);font-size:10px;font-family:var(--label);letter-spacing:.08em;
+    text-transform:uppercase;margin-left:6px}
+  .catcard .probe{font-family:var(--mono);font-size:10.5px;color:var(--accent);margin-top:7px}
+
+  /* ── modal ────────────────────────────── */
+  .modal{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.72);
+    display:none;align-items:center;justify-content:center;padding:24px}
+  .modal.on{display:flex}
+  .modal .box{background:var(--bg-1);border:1px solid var(--line-2);max-width:720px;width:100%;
+    max-height:84vh;overflow-y:auto}
+  .modal .mh{padding:20px 24px;border-bottom:1px solid var(--line);display:flex;
+    align-items:flex-start;gap:16px}
+  .modal .mh .id{font-family:var(--mono);font-size:18px;font-weight:600}
+  .modal .mh .x{margin-left:auto;background:none;border:1px solid var(--line-2);color:var(--muted);
+    cursor:pointer;width:30px;height:30px;font-size:16px}
+  .modal .mb{padding:20px 24px}
+  .modal .mb .row{margin-bottom:18px}
+  .modal .mb .rk{font-family:var(--label);font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:6px}
+  .modal .mb .rv{font-size:13.5px;color:var(--ink);line-height:1.55}
+  .modal .mb pre{font-family:var(--mono);font-size:11.5px;background:var(--bg);border:1px solid var(--line);
+    padding:12px;overflow-x:auto;color:var(--muted);white-space:pre-wrap;word-break:break-word}
+
+  /* ── motion ───────────────────────────── */
+  @property --v{syntax:'<number>';inherits:false;initial-value:0}
+  .cov-ring{transition:--v 1s cubic-bezier(.2,.7,.2,1)}
+  @keyframes cardIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+  @keyframes lnIn{from{opacity:0;transform:translateX(-7px)}to{opacity:1;transform:none}}
+  @keyframes paneIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes flashHit{0%{box-shadow:inset 0 0 0 1px var(--hit),0 0 26px -6px var(--hit)}
+    100%{box-shadow:inset 0 0 0 0 transparent,0 0 0 transparent}}
+  @keyframes flashMiss{0%{box-shadow:inset 0 0 0 1px var(--miss),0 0 26px -6px var(--miss)}
+    100%{box-shadow:inset 0 0 0 0 transparent,0 0 0 transparent}}
+  @keyframes barIn{from{box-shadow:0 0 10px -2px var(--accent)}to{box-shadow:none}}
+
+  /* one static, faint backdrop — no drifting bloom, nothing repainting forever */
+  body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:radial-gradient(1100px 520px at 80% -8%,rgba(255,85,0,.07),transparent 58%)}
+  header{z-index:50}
+  main{position:relative;z-index:1}
+
+  .pane.on{animation:paneIn .36s cubic-bezier(.2,.7,.2,1)}
+  .hero h1 .pct{color:var(--accent)}
+
+  /* cards: one-shot entrance (only when .enter is set by JS); hover only highlights */
+  .card{transition:background .15s}
+  .card.enter{animation:cardIn .42s cubic-bezier(.2,.7,.2,1) both;
+    animation-delay:calc(var(--i,0)*15ms)}
+  .card.clickable:hover{box-shadow:inset 0 0 0 1px var(--line-2)}
+  .card.just.detected{animation:flashHit 1.15s ease-out}
+  .card.just.missed{animation:flashMiss 1.15s ease-out}
+  .card .verdict{transition:color .3s}
+
+  /* tiles: value colour settles */
+  .tile .v{transition:color .4s}
+
+  /* feed: a new line slides in once (state feedback) */
+  .ln{animation:lnIn .22s ease-out}
+  .run{animation:cardIn .42s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*35ms)}
+
+  .srow .fill{animation:barIn .5s ease-out}
+
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
+
+  @media(max-width:1080px){
+    .split{grid-template-columns:1fr}
+    .feed-wrap{position:static;height:420px}
+    .tiles{grid-template-columns:repeat(3,1fr)}
+    .tile:nth-child(3){border-right:0}.tile:nth-child(6){border-right:0}
+    .band{grid-template-columns:repeat(2,1fr)}
+    .stagecost{grid-column:1/-1;border-top:1px solid var(--line)}
+    .hero{grid-template-columns:1fr}.hero .right{align-items:flex-start}
+  }
+  @media(max-width:560px){
+    nav.tabs{display:none}.tiles{grid-template-columns:repeat(2,1fr)}
+    .band{grid-template-columns:1fr}
+  }
+
+
+  /* ── results as a table: the instrument for analysis (the board stays the live view) ── */
+  .viewtoggle{display:flex;gap:1px;border:1px solid var(--line-2);flex:none}
+  .viewtoggle button{background:none;border:0;color:var(--muted);cursor:pointer;
+    font-family:var(--label);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:5px 10px}
+  .viewtoggle button:hover{color:var(--ink)}
+  .viewtoggle button.on{background:var(--accent);color:#000}
+  /* fixed column widths: the table fits its column and wraps, it never widens the page */
+  #resultsView{max-width:100%;overflow-x:clip}
+  table.results{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+  table.results th{position:sticky;top:58px;background:var(--bg);z-index:2;text-align:left;
+    font-family:var(--label);font-size:11px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);border-bottom:1px solid var(--line-2);padding:8px 10px;white-space:nowrap;cursor:pointer;
+    user-select:none}
+  table.results th:hover{color:var(--ink)}
+  table.results th .arrow{display:inline-block;width:1em;color:var(--accent)}
+  table.results td{padding:6px 10px;border-bottom:1px solid var(--line);color:var(--muted);vertical-align:top;
+    overflow-wrap:anywhere}
+  table.results tr.clickable{cursor:pointer}
+  table.results tr.clickable:hover td{background:var(--bg-2)}
+  table.results tr.running td{background:var(--run-soft)}
+  table.results .id{font-family:var(--mono);font-weight:600;color:var(--ink);white-space:nowrap}
+  table.results .nm{color:var(--ink)}
+  table.results .v{font-family:var(--label);font-size:11px;font-weight:600;letter-spacing:.08em;
+    text-transform:uppercase;white-space:nowrap}
+  table.results tr.detected .v{color:var(--hit)}
+  table.results tr.missed .v{color:var(--miss)}
+  table.results tr.uncertain .v{color:var(--unc)}
+  table.results tr.running .v,table.results tr.pending .v{color:var(--run)}
+  table.results tr.skipped .v{color:var(--skip)}
+  table.results tr.skipped td{opacity:.74}
+  /* a run that has ended: what it never reached reads as not run, not as still queued */
+  #resultsView.ended .card.pending{opacity:.74}
+  #resultsView.ended .card.pending::before{background:var(--skip)}
+  #resultsView.ended .card.pending .verdict{color:var(--skip)}
+  #resultsView.ended tr.pending .v{color:var(--skip)}
+  #resultsView.ended tr.pending td{opacity:.74}
+  table.results .rule{font-family:var(--mono);font-size:12px}
+  .revised{font-family:var(--mono);font-size:11px;color:var(--unc);margin-top:4px}
+  .origin{font-family:var(--mono);font-size:11px;color:var(--dim)}
+  .outcome{display:inline-block;margin-left:8px;padding:1px 6px;border:1px solid var(--unc);color:var(--unc);
+    font-family:var(--label);font-size:10px;letter-spacing:.08em;text-transform:uppercase;vertical-align:1px}
+
+  /* ── legend: what every colour means ── */
+  footer.legend{max-width:1480px;margin:0 auto;padding:18px 24px 28px;border-top:1px solid var(--line);
+    display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-family:var(--mono);font-size:12px;color:var(--muted)}
+  footer.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  footer.legend .k{color:var(--dim)}
+  footer.legend .meta{margin-left:auto;color:var(--dim)}
+  /* Remediation: one card per technique that has a recommendation */
+  .rem{border:1px solid var(--line);border-left:2px solid var(--dim);border-radius:10px;background:var(--bg-1);
+    padding:14px 18px;margin-bottom:10px}
+  .rem.missed{border-left-color:var(--miss)} .rem.uncertain{border-left-color:var(--unc)}
+  .rem.detected{border-left-color:var(--hit)}
+  .rem .rh{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+  .rem .rh .rid{font-family:var(--label);font-size:12px;letter-spacing:.1em;color:var(--accent)}
+  .rem .rh .rnm{font-size:14.5px;font-weight:600;color:var(--ink)}
+  .rchip{display:inline-block;font-family:var(--label);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+    border:1px solid currentColor;border-radius:999px;padding:2px 9px;color:var(--dim);vertical-align:middle}
+  .rchip.hit{color:var(--hit)} .rchip.miss{color:var(--miss)} .rchip.unc{color:var(--unc)}
+  .rem dl{display:grid;grid-template-columns:150px 1fr;gap:10px 16px;margin:14px 0 0}
+  .rem dt{font-family:var(--label);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-top:3px}
+  .rem dd{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+  .rem pre,.modal pre{margin:6px 0 0;max-height:360px;overflow:auto;font-size:12px;line-height:1.45;white-space:pre;
+    background:var(--bg-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink)}
+  .card .conf.rule{color:var(--hit)} .card .conf.rule.no{color:var(--dim)}
+  .linkbtn{display:block;background:none;border:0;color:var(--accent);cursor:pointer;padding:0;margin:-4px 0 14px;
+    font-family:var(--label);font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+  .linkbtn:hover{text-decoration:underline}
+  @media (max-width:760px){.rem dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="logo"><span class="mark">EDR</span><span class="word">//RECON</span></div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Console views">
+      <button data-tab="overview" id="tab-overview" class="on" role="tab" aria-selected="true" aria-controls="pane-overview">Overview<sup>01</sup></button>
+      <button data-tab="matrix" id="tab-matrix" role="tab" aria-selected="false" aria-controls="pane-matrix">Matrix<sup>02</sup></button>
+      <button data-tab="remed" id="tab-remed" role="tab" aria-selected="false" aria-controls="pane-remed">Remediation<sup>03</sup></button>
+      <button data-tab="cost" id="tab-cost" role="tab" aria-selected="false" aria-controls="pane-cost">Consumption<sup>04</sup></button>
+      <button data-tab="history" id="tab-history" role="tab" aria-selected="false" aria-controls="pane-history">History<sup>05</sup></button>
+      <button data-tab="catalog" id="tab-catalog" role="tab" aria-selected="false" aria-controls="pane-catalog">Catalog<sup>06</sup></button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="ctls">
+      <button class="ctl start" id="btnRun" title="Run the full pipeline">Run</button>
+      <button class="ctl pause" id="btnPause" title="Pause / resume" disabled>Pause</button>
+      <button class="ctl stop" id="btnStop" title="Stop the run" disabled>Stop</button>
+    </div>
+    <div class="badge" id="statusBadge" role="status" aria-live="polite"><span class="dot" id="statusDot"></span><span id="statusTxt">Ready</span></div>
+    <div class="badge" id="modelBadge">BACKEND <b id="backendV">—</b></div>
+    <div class="badge mono" id="clock" title="Local time">--:--:--</div>
+  </div>
+</header>
+
+<main>
+<!-- OVERVIEW -->
+<section class="pane on" id="pane-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+  <div class="hero introhero">
+    <div>
+      <div class="crumb">
+        <span class="eyebrow">LLM-Driven Red Team</span>
+        <span class="eyebrow ink">/</span>
+        <span class="eyebrow ink" id="targetLbl">Falco · Linux</span>
+      </div>
+      <h1>Prove what your EDR<br><span class="pct">actually detects.</span></h1>
+      <p class="sub">EDR//RECON runs real attacker techniques against a live sensor and proves —
+        technique by technique — exactly what it catches and what it misses, with full evidence
+        and cost accounting.</p>
+      <div class="herocta">
+        <button class="ctabtn primary" data-go="matrix">Open the matrix →</button>
+        <button class="ctabtn" data-go="catalog">Browse techniques →</button>
+      </div>
+    </div>
+    <div class="heroart" aria-hidden="true">
+      <svg class="radarsvg" viewBox="0 0 240 240">
+        <defs>
+          <linearGradient id="sweepg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ff5500" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#ff5500" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g class="rings">
+          <circle class="outer" cx="120" cy="120" r="112"/>
+          <circle cx="120" cy="120" r="76"/>
+          <circle cx="120" cy="120" r="40"/>
+          <line x1="120" y1="8" x2="120" y2="232"/>
+          <line x1="8" y1="120" x2="232" y2="120"/>
+        </g>
+        <g class="sweep"><path d="M120 120 L120 8 A112 112 0 0 1 206 48 Z"/></g>
+        <g class="blips">
+          <circle class="blip d" cx="168" cy="78"  r="3" style="animation-delay:.2s"/>
+          <circle class="blip m" cx="80"  cy="150" r="3" style="animation-delay:1.5s"/>
+          <circle class="blip d" cx="150" cy="166" r="3" style="animation-delay:.9s"/>
+          <circle class="blip m" cx="92"  cy="74"  r="3" style="animation-delay:2.6s"/>
+          <circle class="blip d" cx="192" cy="128" r="3" style="animation-delay:.5s"/>
+          <circle class="blip m" cx="118" cy="196" r="3" style="animation-delay:1.9s"/>
+        </g>
+        <circle class="core" cx="120" cy="120" r="4"/>
+      </svg>
+    </div>
+  </div>
+
+  <div class="cta">
+    <div>
+      <div class="eyebrow">Start an assessment</div>
+      <p>Name a test and launch a live engagement against Falco — or explore what's already here.</p>
+    </div>
+    <div class="ctabtns">
+      <button class="ctabtn primary" id="btnStart">▶ Start assessment →</button>
+      <button class="ctabtn" data-go="matrix">View the matrix →</button>
+      <button class="ctabtn" data-go="catalog">Browse the catalog →</button>
+      <button class="ctabtn" data-go="history">Run history →</button>
+    </div>
+  </div>
+
+  <div class="intro">
+    <div class="introlead">
+      <div class="eyebrow">What it is</div>
+      <p>EDR//RECON is an autonomous, LLM-driven red-team console that <b>proves</b> how much of
+      the attacker technique space your EDR actually detects. It runs real technique
+      implementations against a live sensor, measures exactly what fires, and attributes
+      every detection — and every miss — to the probe that caused it. No simulations, no guesswork.</p>
+    </div>
+
+    <div class="sec-head"><h2>How it works</h2><span class="count">5 stages</span></div>
+    <div class="steps">
+      <div class="step"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg>
+        <div class="n">01</div><div class="st">Surface</div>
+        <p>Enumerate the target EDR — its driver, loaded rules and telemetry channels — to know what it can see.</p></div>
+      <div class="step"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>
+        <div class="n">02</div><div class="st">Probe</div>
+        <p>Execute a verified, lab-safe implementation of each technique, tagged with a per-run canary.</p></div>
+      <div class="step"><svg class="ico" viewBox="0 0 24 24"><path d="M3 14h4l2-6 3 12 3-9 2 3h4"/></svg>
+        <div class="n">03</div><div class="st">Measure</div>
+        <p>Diff the sensor's alert stream against a pre-probe baseline, polling for late-arriving events.</p></div>
+      <div class="step"><svg class="ico" viewBox="0 0 24 24"><path d="M9 15l6-6"/><path d="M8.5 7.5l2-2a4 4 0 0 1 6 6l-2 2"/><path d="M15.5 16.5l-2 2a4 4 0 0 1-6-6l2-2"/></svg>
+        <div class="n">04</div><div class="st">Attribute</div>
+        <p>Tie each alert to the probe by canary and path — a rule on our own process is a real detection.</p></div>
+      <div class="step"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M9 13l2 2 4-4"/></svg>
+        <div class="n">05</div><div class="st">Report</div>
+        <p>Emit a deterministic verdict — detected or missed — with the rule, root cause and fix.</p></div>
+    </div>
+
+    <div class="sec-head"><h2>Built for rigor</h2></div>
+    <div class="feats">
+      <div class="feat"><div class="ft">Real techniques, not simulations</div>
+        <p>Every probe runs the actual syscall / eBPF / injection path, so a verdict reflects true coverage.</p></div>
+      <div class="feat"><div class="ft">Probe-identity attribution</div>
+        <p>Alerts are matched to the probe by canary and path, filtering out the sensor's constant background noise.</p></div>
+      <div class="feat"><div class="ft">Deterministic verdicts</div>
+        <p>Coverage is decided by machine-checkable evidence, never by the model's opinion.</p></div>
+      <div class="feat"><div class="ft">False-positive avoidance</div>
+        <p>Canaries confirm the probe actually executed; a baseline delta strips pre-existing events before scoring.</p></div>
+      <div class="feat"><div class="ft">Full token &amp; cost accounting</div>
+        <p>Every LLM call's prompt, reasoning and billed cost is tracked — see the Consumption tab.</p></div>
+      <div class="feat"><div class="ft">Every run archived</div>
+        <p>Each assessment is saved independently — revisit any engagement from the picker above or in History.</p></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- MATRIX -->
+<section class="pane" id="pane-matrix" role="tabpanel" aria-labelledby="tab-matrix" tabindex="0">
+  <div class="hero" style="padding-bottom:20px">
+    <div>
+      <div class="crumb"><span class="eyebrow" id="matrixCrumb">Technique matrix</span></div>
+      <h1 style="font-size:clamp(28px,3.4vw,40px)">Technique matrix.</h1>
+      <p class="sub" id="matrixSub">Every technique this console can run against Falco on Linux.</p>
+    </div>
+    <div class="right">
+      <button class="ctabtn primary" id="btnTest">▶ Test techniques</button>
+      <div class="cov-ring" id="covRing" hidden><div class="inner">
+        <div><b id="covPct">0%</b><small>Coverage</small></div>
+      </div></div>
+      <div class="badge mono picker" id="engBadge" title="Open a recorded run"><span id="engLbl">RECORDED RUNS</span> <b id="engV">open one</b><span class="caret">▾</span>
+        <div class="engmenu" id="engMenu"></div>
+      </div>
+    </div>
+  </div>
+
+  <p id="resultSource" role="status" class="sub" style="margin:0 0 14px">Checking assessment status…</p>
+  <button id="btnRemed" class="linkbtn" hidden title="Recommendations of this assessment: what to fix, technique by technique">Remediation for this assessment →</button>
+  <div id="runNotice" class="notice" hidden></div>
+  <div class="tiles" id="matrixTiles" hidden>
+    <div class="tile"><div class="k"><i></i>Techniques</div><div class="v" id="t_total">0</div></div>
+    <div class="tile"><div class="k"><i></i>Tested</div><div class="v" id="t_tested">0</div></div>
+    <div class="tile hit"><div class="k"><i></i>Detected</div><div class="v" id="t_hit">0</div></div>
+    <div class="tile miss"><div class="k"><i></i>Missed</div><div class="v" id="t_miss">0</div></div>
+  </div>
+
+  <div class="split" style="margin-top:28px">
+    <div>
+      <div class="sec-head">
+        <h2 id="matrixH2">Techniques</h2><span class="count" id="matrixCount2">—</span>
+        <div class="filters" id="fullFilters" role="group" aria-label="Filter by verdict" hidden>
+          <button data-f="all" class="on" aria-pressed="true">All</button>
+          <button data-f="running">Running</button>
+          <button data-f="detected">Detected</button>
+          <button data-f="missed">Missed</button>
+        </div>
+        <div class="viewtoggle" id="viewToggle" role="group" aria-label="Results view" hidden>
+          <button data-view="board" class="on" aria-pressed="true" title="One card per technique">Board</button>
+          <button data-view="table" aria-pressed="false" title="Dense, sortable list">Table</button>
+        </div>
+        <div class="filters" id="readyCtl" role="group" aria-label="Select techniques" hidden>
+          <button id="selAll" aria-label="Select every technique">All</button>
+          <button id="selNone" aria-label="Deselect every technique">None</button>
+        </div>
+      </div>
+      <div id="resultsView"><div class="empty">Loading the technique list…</div></div>
+    </div>
+    <div>
+      <div class="feed-wrap">
+        <div class="feed-head"><span class="dot" id="feedDot"></span><span id="feedState">Agent feed · idle</span></div>
+        <div class="feed" id="feed" role="log" aria-label="Run feed"><div class="ln sys"><span class="ts"></span><span class="tag">·</span><span class="tx">No run active — press Run to start an assessment, or open a recorded one from History.</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REMEDIATION -->
+<section class="pane" id="pane-remed" role="tabpanel" aria-labelledby="tab-remed" tabindex="0">
+  <div class="hero" style="padding-bottom:20px;grid-template-columns:1fr">
+    <div>
+      <div class="crumb"><span class="eyebrow" id="remCrumb">Recommendations · nothing open</span></div>
+      <h1 style="font-size:clamp(28px,3.4vw,40px)">Remediation.</h1>
+      <p class="sub">What to fix, technique by technique: the model's explanation of each result and its recommendation.
+        For a miss it also writes the Falco rule that would catch the probe. Nothing in the sensor is changed:
+        the pipeline loads that rule only to test it — the probe runs again, the rule must fire on it and stay
+        quiet the rest of the time — then takes it back out. A <b>verified</b> rule is a proposal to adopt.</p>
+    </div>
+  </div>
+  <div class="sec-head">
+    <h2>Recommendations</h2><span class="count" id="remCount">0</span>
+    <div class="filters" id="remFilters">
+      <button data-f="all" class="on">All</button><button data-f="misses">Misses</button>
+      <button data-f="rules">Rules written</button><button data-f="detected">Detected</button>
+    </div>
+    <div class="filters"><button id="remCopy" hidden>Copy verified rules</button></div>
+  </div>
+  <div id="remList"></div>
+</section>
+
+<!-- COST -->
+<section class="pane" id="pane-cost" role="tabpanel" aria-labelledby="tab-cost" tabindex="0">
+  <div class="hero" style="padding-bottom:20px;grid-template-columns:1fr">
+    <div>
+      <div class="crumb"><span class="eyebrow">Consumption ledger · per engagement</span></div>
+      <h1 style="font-size:clamp(28px,3.4vw,40px)">Token & cost<br>accounting.</h1>
+      <p class="sub">Each run's own token and cost. Pick a run below to see its breakdown.</p>
+    </div>
+  </div>
+
+  <div class="sec-head">
+    <h2>Runs</h2><span class="count" id="costCount">—</span>
+    <div class="filters"><button id="costRefresh">↻ Refresh</button></div>
+  </div>
+  <div id="costRuns" class="runs"><div class="empty">Loading runs…</div></div>
+
+  <div class="sec-head" style="margin-top:38px">
+    <h2>Breakdown</h2><span class="count accent" id="costEng">— pick a run above</span>
+  </div>
+  <div class="tiles" style="grid-template-columns:repeat(4,1fr)">
+    <div class="tile"><div class="k"><i></i>Total tokens</div><div class="v" id="c_tok">0</div></div>
+    <div class="tile"><div class="k"><i></i>Reasoning tok</div><div class="v" id="c_reason">0</div></div>
+    <div class="tile"><div class="k"><i></i>Avg latency</div><div class="v" id="c_lat">0s</div></div>
+    <div class="tile miss"><div class="k"><i></i>Total cost</div><div class="v" id="c_cost">$0</div></div>
+  </div>
+
+  <div class="band">
+    <div class="meter"><div class="k">LLM calls</div><div class="v mono" id="m_calls">0</div>
+      <div class="foot" id="m_calls_f">0 parse errors</div></div>
+    <div class="meter"><div class="k">Prompt tokens</div><div class="v mono" id="m_ptok">0</div>
+      <div class="foot">input context</div></div>
+    <div class="meter"><div class="k">Output tokens</div><div class="v mono" id="m_otok">0</div>
+      <div class="foot" id="m_otok_f">+ 0 reasoning</div></div>
+    <div class="meter"><div class="k">Total cost</div><div class="v mono accent" id="m_cost">$0.0000</div>
+      <div class="foot" id="m_cost_f">avg 0.0s / call</div></div>
+    <div class="stagecost"><div class="k">Cost by stage</div><div id="stageBars"></div></div>
+  </div>
+
+  <div class="wide">
+    <div class="sec-head"><h2>By stage</h2></div>
+    <table class="ledger">
+      <thead><tr><th>Stage</th><th class="r">Calls</th><th class="r">Prompt tok</th>
+        <th class="r">Output tok</th><th class="r">Reasoning</th><th class="r">Time</th>
+        <th class="r">Cost</th></tr></thead>
+      <tbody id="ledgerBody"><tr><td colspan="7" class="empty" style="padding:40px">No calls yet.</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- HISTORY -->
+<section class="pane" id="pane-history" role="tabpanel" aria-labelledby="tab-history" tabindex="0">
+  <div class="hero" style="padding-bottom:20px;grid-template-columns:1fr">
+    <div>
+      <div class="crumb"><span class="eyebrow">Engagement log</span></div>
+      <h1 style="font-size:clamp(28px,3.4vw,40px)">Test history.</h1>
+      <p class="sub">Every run is archived as its own record — verdict spread, coverage,
+        tokens and cost — independent of the live board. Open one to replay its matrix.</p>
+    </div>
+  </div>
+  <div class="sec-head">
+    <h2>Recorded runs</h2><span class="count" id="runsCount">—</span>
+    <div class="filters"><button id="runsRefresh">↻ Refresh</button></div>
+  </div>
+  <div id="runsList" class="runs"><div class="empty">Loading run history…</div></div>
+</section>
+
+<!-- CATALOG -->
+<section class="pane" id="pane-catalog" role="tabpanel" aria-labelledby="tab-catalog" tabindex="0">
+  <div class="hero" style="padding-bottom:20px;grid-template-columns:1fr">
+    <div>
+      <div class="crumb"><span class="eyebrow">Project technique set · Falco / Linux</span></div>
+      <h1 style="font-size:clamp(28px,3.4vw,40px)">Technique catalog.</h1>
+      <p class="sub">Every technique in this project's scope — Falco on Linux — independent of any run.
+        Click one for its definition and MITRE ATT&amp;CK reference.</p>
+    </div>
+  </div>
+  <div class="sec-head">
+    <h2>Active techniques</h2><span class="count" id="catCount">—</span>
+  </div>
+  <input id="catSearch" class="catsearch" placeholder="Search id, name, MITRE, category…" autocomplete="off" spellcheck="false">
+  <div id="catList"><div class="empty">Loading catalog…</div></div>
+</section>
+</main>
+
+<footer class="legend">
+  <span><i style="background:var(--hit)"></i>Detected</span>
+  <span><i style="background:var(--miss)"></i>Missed</span>
+  <span><i style="background:var(--run)"></i>Running / queued</span>
+  <span class="k">Orange marks controls and severity — never a verdict.</span>
+  <span class="meta" id="tzNote"></span>
+</footer>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mId"><div class="box">
+  <div class="mh"><div><div class="id" id="mId">—</div>
+    <div style="color:var(--muted);font-size:13px;margin-top:4px" id="mName"></div></div>
+    <button class="x" onclick="closeModal()" aria-label="Close">×</button></div>
+  <div class="mb" id="mBody"></div>
+</div></div>
+
+<!-- LAUNCH ASSESSMENT -->
+<div class="modal" id="launchModal" role="dialog" aria-modal="true" aria-labelledby="launchTitle"><div class="box" style="max-width:480px">
+  <div class="mh"><div><div class="id" id="launchTitle">New assessment</div>
+    <div id="launchScope" style="color:var(--muted);font-size:13px;margin-top:4px">Falco · Linux</div></div>
+    <button class="x" onclick="closeLaunch()" aria-label="Close">×</button></div>
+  <div class="mb">
+    <div class="row"><div class="rk">Test name / engagement</div>
+      <input id="launchName" class="catsearch" style="margin:0" autocomplete="off" spellcheck="false"
+             placeholder="e.g. falco_baseline_dec13"></div>
+    <div class="row" style="color:var(--dim);font-size:12px;line-height:1.5">
+      Runs live against Falco on the lab. Results are archived under this name in History.</div>
+    <button id="launchRun" class="ctabtn primary" style="width:100%;justify-content:center;padding:14px;font-size:12px">▶ Run assessment</button>
+    <div id="launchProgress" role="status" style="color:var(--muted);font-size:12px;margin-top:10px" hidden></div>
+    <div id="launchErr" role="alert" style="color:var(--miss);font-size:12px;margin-top:10px" hidden></div>
+  </div>
+</div></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const fmt=n=>(n||0).toLocaleString('en-US');
+const money=n=>'$'+(n||0).toFixed(n>=1?2:4);
+const hhmmss=iso=>{try{return new Date(iso).toLocaleTimeString('en-GB',{hour12:false})}catch(e){return''}};
+const tzName=()=>{const o=-new Date().getTimezoneOffset(),s=o<0?'-':'+',a=Math.abs(o);
+  return 'UTC'+s+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0');};
+const fmtDur=s=>{if(s==null||isNaN(s))return'';s=Math.round(s);const m=Math.floor(s/60);
+  return m?m+' min '+(s%60)+' s':s+' s';};
+const prefersReduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+/* MITRE ATT&CK deep link: T1055 → /techniques/T1055/, T1055.008 → /techniques/T1055/008/ */
+function mitreURL(m){
+  const mm=/^T(\d{4})(?:\.(\d{3}))?$/.exec((m||'').trim());
+  if(!mm)return'';
+  return 'https://attack.mitre.org/techniques/T'+mm[1]+(mm[2]?'/'+mm[2]:'')+'/';
+}
+/* animate a number from its last value to `to`; fmt optional (money/percent) */
+function tweenNum(el,to,fmt){
+  if(!el)return;
+  to=+to||0;
+  const from=+(el.dataset.cur||0);
+  el.dataset.cur=to;
+  const render=v=>el.textContent=fmt?fmt(v):Math.round(v).toLocaleString('en-US');
+  if(prefersReduced||from===to){render(to);return;}
+  const t0=performance.now(),dur=560;
+  // animation frames can be throttled or never delivered (background tab): the
+  // final value must land regardless
+  setTimeout(()=>{el.textContent=fmt?fmt(to):to.toLocaleString('en-US');},dur+80);
+  requestAnimationFrame(function step(now){
+    const p=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-p,3),v=from+(to-from)*e;
+    render(v);
+    if(p<1)requestAnimationFrame(step);
+  });
+}
+
+const STAGES=['surface','probe','measure','rootcause','report'];
+const S={
+  backend:'—', model:'—', engagement:'—', edr:'falco', os:'linux',
+  _sel:new Set(), _selInit:false,   // techniques picked for the next test (all until the user chooses)
+  total:0, selectedIds:[],
+  techniques:{},            // id -> {id,name,category,mitre,severity,verdict,confidence,...}
+  order:[],
+  calls:0, parseErr:0, ptok:0, otok:0, rtok:0, cost:0, latSum:0,
+  stage:{},                 // stage -> {calls,ptok,otok,rtok,time,cost}
+  running:null, done:false, stopped:false, runSerial:0,
+  _seen:new Set(), _flash:null,
+  _viewing:false,   // true while viewing an archived engagement — live SSE is ignored
+  eventRun:null, archiveTime:null,
+  terminal:null,    // last terminal event of the live run: run_done | run_aborted | run_failed | run_stopped
+  runMeta:null,     // started_at / duration / outcome / sensor restarts of the run on the board
+  endCheck:0,       // when /api/status first said "not running" while no terminal event had arrived
+  unreachable:0,    // consecutive /api/status failures
+};
+const TERMINAL=['run_done','run_aborted','run_failed','run_stopped'];
+let liveProcess=null, liveStreamKey=null, liveStreamConnected=false, statusChecked=false, statusRequest=0;
+STAGES.forEach(s=>S.stage[s]={calls:0,ptok:0,otok:0,rtok:0,time:0,cost:0});
+
+/* ── tabs (a real tablist: arrow keys move, aria-selected follows) ── */
+function showTab(b){
+  $$('#tabs button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b?'true':'false');});
+  $$('.pane').forEach(p=>p.classList.remove('on'));
+  $('#pane-'+b.dataset.tab).classList.add('on');
+  if(b.dataset.tab==='history')loadRuns();
+  if(b.dataset.tab==='catalog')loadCatalog();
+  if(b.dataset.tab==='cost')loadCostRuns();
+  if(b.dataset.tab==='matrix')matrixEnsureLoaded();
+  if(b.dataset.tab==='remed')renderRemed();
+}
+function selectTab(name){const b=$('#tabs button[data-tab="'+name+'"]');if(b)showTab(b);}
+$$('#tabs button').forEach(b=>{
+  b.onclick=()=>showTab(b);
+  b.onkeydown=e=>{
+    const tabs=$$('#tabs button'),i=tabs.indexOf(b);let j=null;
+    if(e.key==='ArrowRight')j=(i+1)%tabs.length;
+    else if(e.key==='ArrowLeft')j=(i-1+tabs.length)%tabs.length;
+    else if(e.key==='Home')j=0; else if(e.key==='End')j=tabs.length-1;
+    if(j==null)return;
+    e.preventDefault();tabs[j].focus();showTab(tabs[j]);
+  };
+});
+/* intro CTA buttons jump to the relevant tab */
+$$('.ctabtn').forEach(b=>b.onclick=()=>{
+  const tab=$('#tabs button[data-tab="'+b.dataset.go+'"]'); if(tab)tab.click();
+});
+
+/* ── clock ── */
+setInterval(()=>{$('#clock').textContent=new Date().toLocaleTimeString('en-GB',{hour12:false})},1000);
+/* every time on the page is local time; the footer says which zone that is */
+const _tz=$('#tzNote'); if(_tz)_tz.textContent='Times are local · '+tzName();
+
+/* ── feed ── */
+const feedEl=$('#feed'); let feedCount=0;
+function feed(cls,tag,tx,ts){
+  const atBottom=feedEl.scrollHeight-feedEl.scrollTop-feedEl.clientHeight<60;
+  const d=document.createElement('div'); d.className='ln '+cls;
+  d.innerHTML=`<span class="ts">${hhmmss(ts)||''}</span><span class="tag">${tag}</span><span class="tx"></span>`;
+  d.querySelector('.tx').textContent=tx;
+  feedEl.appendChild(d); feedCount++;
+  while(feedCount>600){feedEl.removeChild(feedEl.firstChild);feedCount--;}
+  if(atBottom)feedEl.scrollTop=feedEl.scrollHeight;
+}
+function clearFeed(){feedEl.innerHTML='';feedCount=0;}
+
+/* ── counts & render ── */
+function counts(){
+  const t=Object.values(S.techniques);
+  const by=v=>t.filter(x=>x.verdict===v).length;
+  const detected=by('detected'),missed=by('missed'),uncertain=by('uncertain');
+  const skipped=by('skipped');
+  const tested=detected+missed+uncertain;
+  const cov=tested?Math.round(detected/tested*1000)/10:0;
+  return {detected,missed,uncertain,skipped,tested,cov,total:S.total||t.length};
+}
+function paintOverview(){
+  const c=counts();
+  tweenNum($('#t_total'),c.total);
+  tweenNum($('#t_tested'),c.tested);
+  tweenNum($('#t_hit'),c.detected);
+  tweenNum($('#t_miss'),c.missed);
+  tweenNum($('#covPct'),c.cov,v=>(Math.round(v*10)/10)+'%');
+  const _cr=$('#covRing'); if(_cr)_cr.style.setProperty('--v',c.cov);
+  // uncertain and skipped have no tiles and no filter: they are named only when they occur
+  const extra=(c.uncertain?` · ${c.uncertain} uncertain`:'')+(c.skipped?` · ${c.skipped} not tested`:'');
+  const text=matrixMode()==='ready'?`${S._sel.size} of ${catData.length||'…'} picked`:`${c.tested} / ${c.total}${extra}`;
+  const _mc=$('#matrixCount'); if(_mc)_mc.textContent=text;
+  const _mc2=$('#matrixCount2'); if(_mc2)_mc2.textContent=text;
+}
+/* The header says what a run uses — also while the console is idle, so a console
+   restarted without its key is seen here, before a run is launched. */
+function paintIdentity(backend,model,effort){
+  S.backend=backend||'—';S.model=model||'—';
+  const label=backend==='openrouter'?'OPENROUTER':backend==='ollama'?'OLLAMA':'—';
+  const m=String(model||'').split('/').pop(),bv=$('#backendV');
+  if(bv)bv.textContent=label;
+  if(m)$('#modelBadge').innerHTML=`MODEL <b>${esc(m)}${effort?`<span class="eff"> · EFFORT ${esc(String(effort).toUpperCase())}</span>`:''}</b>`;
+  else if(!bv)$('#modelBadge').innerHTML=`BACKEND <b id="backendV">${label}</b>`;
+}
+function paintMeters(){
+  const avg=S.calls?(S.latSum/S.calls):0;
+  tweenNum($('#m_calls'),S.calls);
+  $('#m_calls_f').textContent=`${S.parseErr} parse error${S.parseErr===1?'':'s'}`;
+  tweenNum($('#m_ptok'),S.ptok);
+  tweenNum($('#m_otok'),S.otok);
+  $('#m_otok_f').textContent=`+ ${fmt(S.rtok)} reasoning`;
+  tweenNum($('#m_cost'),S.cost,money);
+  $('#m_cost_f').textContent=`avg ${avg.toFixed(1)}s / call`;
+  // cost tab
+  tweenNum($('#c_tok'),S.ptok+S.otok+S.rtok);
+  tweenNum($('#c_reason'),S.rtok);
+  tweenNum($('#c_lat'),avg,v=>v.toFixed(1)+'s');
+  tweenNum($('#c_cost'),S.cost,money);
+  // stage bars
+  const maxC=Math.max(...STAGES.map(s=>S.stage[s].cost),0.0000001);
+  $('#stageBars').innerHTML=STAGES.map(s=>{
+    const st=S.stage[s],w=st.cost/maxC*100;
+    return `<div class="srow"><span class="nm">${s}</span>
+      <span class="track"><span class="fill" style="width:${w}%"></span></span>
+      <span class="amt">${st.cost?money(st.cost):(st.calls?st.calls+'×':'—')}</span></div>`;
+  }).join('');
+  // ledger
+  const rows=STAGES.filter(s=>S.stage[s].calls).map(s=>{const st=S.stage[s];
+    return `<tr><td class="hl">${s}</td><td class="r">${st.calls}</td>
+      <td class="r">${fmt(st.ptok)}</td><td class="r">${fmt(st.otok)}</td>
+      <td class="r">${fmt(st.rtok)}</td><td class="r">${st.time.toFixed(1)}s</td>
+      <td class="r accent">${st.cost?money(st.cost):'—'}</td></tr>`;});
+  const tot=`<tr style="border-top:2px solid var(--line-2)"><td class="hl">TOTAL</td>
+    <td class="r hl">${S.calls}</td><td class="r hl">${fmt(S.ptok)}</td>
+    <td class="r hl">${fmt(S.otok)}</td><td class="r hl">${fmt(S.rtok)}</td>
+    <td class="r hl">${(S.latSum).toFixed(1)}s</td><td class="r accent">${money(S.cost)}</td></tr>`;
+  $('#ledgerBody').innerHTML=rows.length?rows.join('')+tot:
+    '<tr><td colspan="7" class="empty" style="padding:40px">No calls yet.</td></tr>';
+}
+
+let mf='all', ff='all';
+$$('#miniFilters button').forEach(b=>b.onclick=()=>{mf=b.dataset.f;
+  $$('#miniFilters button').forEach(x=>x.classList.toggle('on',x===b));renderGrid();});
+$$('#fullFilters button').forEach(b=>b.onclick=()=>{ff=b.dataset.f;
+  $$('#fullFilters button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b?'true':'false');});renderGrid();});
+
+const VERDICT_LABEL={detected:'Detected',missed:'Missed',uncertain:'Uncertain',skipped:'Skipped',running:'Running',pending:'Queued'};
+/* the pipeline's machine-readable reason for a verdict, in words */
+const EVIDENCE_LABEL={
+  falco_rule_attributed_to_probe:'A Falco rule fired on the probe\'s own process.',
+  probe_confirmed_no_attributed_alert:'The probe ran (its canary was confirmed) and no Falco rule referenced it.',
+  probe_execution_unconfirmed:'The probe\'s execution could not be confirmed, so the result does not count.',
+  probe_not_trusted_to_exercise_technique:'The probe did not run the real technique, so the result does not count.',
+  pipeline_exception:'The pipeline crashed on this technique, so the result does not count.'};
+function evidenceText(v){return EVIDENCE_LABEL[v]||v;}
+const ORIGIN_LABEL={prebuilt:'pre-built','prebuilt-fallback':'pre-built (fallback)',llm:'model-written'};
+function stateOf(t){return t.verdict||(t.id===S.running?'running':'pending');}
+/* once the run has ended, a technique that was never reached is "not run", not "queued" */
+function labelOf(state){return state==='pending'&&S.done?'Not run':VERDICT_LABEL[state]||state;}
+/* a card / row is a button for the keyboard too */
+function activateOnEnter(el){el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click();}};}
+function cardHTML(t,idx){
+  const state=stateOf(t),vlabel=labelOf(state);
+  const fresh=!S._seen.has(t.id); if(fresh)S._seen.add(t.id);
+  const cls=[state,'clickable']; if(fresh)cls.push('enter');
+  if(t.id===S._flash)cls.push('just');
+  return `<div class="card ${cls.join(' ')}" data-id="${esc(t.id)}" style="--i:${idx||0}" tabindex="0" role="button"
+    aria-label="${esc(t.id)}: ${esc(t.name||'')} — ${vlabel}">
+    <div class="verdict">${vlabel}</div>
+    <div class="id">${esc(t.id)}</div>
+    <div class="nm">${esc(t.name||'')}</div>
+    <div class="meta"><span class="mitre">${esc(t.mitre||'')}</span>
+      <span class="sev ${esc(t.severity||'')}">${esc(t.severity||'')}</span></div>
+    ${t.revised_from?`<div class="conf revised">revised from ${esc(t.revised_from)} — the sensor was degraded</div>`:''}
+    ${t.confidence&&t.verdict&&t.verdict!=='skipped'?`<div class="conf">confidence · ${esc(t.confidence)}</div>`:''}
+    ${t.proposed_rule?`<div class="conf rule ${t.proposed_rule.status==='verified'?'':'no'}">rule: ${esc(RULE_STATUS[t.proposed_rule.status]||t.proposed_rule.status)}</div>`:''}
+  </div>`;
+}
+function match(t,f){
+  if(f==='all')return true;
+  if(f==='running')return t.id===S.running&&!t.verdict;
+  return t.verdict===f;
+}
+/* Board = one card per technique, for watching a run. Table = dense and sortable,
+   for reading a finished one. The choice is remembered. */
+let viewMode='board'; try{viewMode=localStorage.getItem('edr.view')||'board';}catch(e){}
+$$('#viewToggle button').forEach(b=>b.onclick=()=>{viewMode=b.dataset.view;
+  try{localStorage.setItem('edr.view',viewMode);}catch(e){} paintViewToggle();renderGrid();});
+function paintViewToggle(){$$('#viewToggle button').forEach(x=>{
+  x.classList.toggle('on',x.dataset.view===viewMode);x.setAttribute('aria-pressed',x.dataset.view===viewMode?'true':'false');});}
+paintViewToggle();
+const COLS=[['id','ID'],['name','Technique'],['category','Category'],['severity','Severity'],['verdict','Verdict'],
+  ['detected_by_rules','Detected by'],['confidence','Confidence'],['probe_origin','Probe']];
+const SEV_RANK={CRITICAL:0,HIGH:1,MEDIUM:2,LOW:3};
+// ID, technique (takes the rest), category, severity, verdict, rule, confidence, probe
+const COLGROUP='<colgroup><col style="width:64px"><col><col style="width:108px">'
+  +'<col style="width:78px"><col style="width:74px"><col style="width:140px">'
+  +'<col style="width:86px"><col style="width:96px"></colgroup>';
+let sortKey='id',sortDir=1;      // the catalogue's own order until the user sorts
+function sortValue(t,k){return k==='verdict'?stateOf(t):k==='detected_by_rules'?(t.detected_by_rules||[]).join(', '):(t[k]??'');}
+function tableHTML(list){
+  const rows=[...list];
+  if(sortKey!=='id'){
+    rows.sort((a,b)=>{let x=sortValue(a,sortKey),y=sortValue(b,sortKey);
+      if(sortKey==='severity'){x=SEV_RANK[x]??9;y=SEV_RANK[y]??9;}
+      return (typeof x==='string'&&typeof y==='string')?x.localeCompare(y)*sortDir:(x>y?1:x<y?-1:0)*sortDir;});
+  }else if(sortDir===-1) rows.reverse();
+  const th=COLS.map(([k,label])=>`<th scope="col" data-k="${k}" aria-sort="${sortKey===k?(sortDir>0?'ascending':'descending'):'none'}">${label}<span class="arrow">${sortKey===k?(sortDir>0?'▲':'▼'):''}</span></th>`).join('');
+  if(!rows.length)return `<table class="results">${COLGROUP}<thead><tr>${th}</tr></thead><tbody><tr><td colspan="${COLS.length}" class="empty">Nothing matches this filter.</td></tr></tbody></table>`;
+  const body=rows.map(t=>{const state=stateOf(t);
+    return `<tr class="clickable ${state}" data-id="${esc(t.id)}" tabindex="0" role="button" aria-label="${esc(t.id)}: ${esc(t.name||'')} — ${esc(labelOf(state))}">
+      <td class="id">${esc(t.id)}</td><td class="nm">${esc(t.name||'')}</td><td>${esc(t.category||'')}</td>
+      <td>${esc(t.severity||'')}</td><td class="v">${labelOf(state)}${t.revised_from?`<div class="revised">was ${esc(t.revised_from)}</div>`:''}</td>
+      <td class="rule">${esc((t.detected_by_rules||[]).join(', ')||(state==='skipped'?(t.skipReason||t.reason||''):'—'))}${t.proposed_rule&&state==='missed'?`<div class="revised">rule: ${esc(RULE_STATUS[t.proposed_rule.status]||t.proposed_rule.status)}</div>`:''}</td>
+      <td>${esc(t.confidence&&state!=='skipped'?t.confidence:'—')}</td>
+      <td class="origin">${ORIGIN_LABEL[t.probe_origin]||(t.probe_origin?esc(t.probe_origin):'—')}</td></tr>`;}).join('');
+  return `<table class="results">${COLGROUP}<thead><tr>${th}</tr></thead><tbody>${body}</tbody></table>`;
+}
+function renderGrid(){
+  const box=$('#resultsView'); if(!box)return;
+  syncMatrix();
+  const ready=matrixMode()==='ready';
+  box.classList.toggle('ended',!!S.done&&!ready);
+  if(ready){
+    if(!catData.length){
+      box.innerHTML=`<div class="empty">${catState==='failed'?'The technique list could not be loaded. Check the connection and reopen this tab.':'Loading the technique list…'}</div>`;
+      return;
+    }
+    // the techniques in the pipeline's own order: the same cards become the results as a test runs
+    box.innerHTML=`<div class="grid">${catData.map((t,i)=>readyCardHTML(t,i)).join('')}</div>`;
+    $$('#resultsView .card').forEach(c=>{c.onclick=()=>openCatalog(c.dataset.id);activateOnEnter(c);});
+    $$('#resultsView .pick input').forEach(i=>{
+      i.onclick=e=>e.stopPropagation();
+      i.onchange=()=>{if(i.checked)S._sel.add(i.dataset.id);else S._sel.delete(i.dataset.id);paintSelection();};
+    });
+    return;
+  }
+  const list=S.order.map(id=>S.techniques[id]);
+  const full=list.filter(t=>match(t,ff));
+  const waiting=S.eventRun&&!S.terminal&&!list.length;    // started: the sensor is checked before the first technique
+  if(viewMode==='table'&&!waiting){
+    box.innerHTML=tableHTML(full);
+    $$('#resultsView th').forEach(h=>h.onclick=()=>{const k=h.dataset.k;sortDir=(sortKey===k)?-sortDir:1;sortKey=k;renderGrid();});
+    $$('#resultsView tr.clickable').forEach(tr=>{tr.onclick=()=>openModal(tr.dataset.id);activateOnEnter(tr);});
+    return;
+  }
+  box.innerHTML=full.length?`<div class="grid">${full.map((t,i)=>cardHTML(t,i)).join('')}</div>`
+    :`<div class="empty">${waiting?'Checking the sensor before the first technique…':'Nothing on the board. Open a recorded run from History, or start a test.'}</div>`;
+  $$('.card.clickable').forEach(c=>{c.onclick=()=>openModal(c.dataset.id);activateOnEnter(c);});
+}
+
+/* ── dialogs ──
+   Every value that can come from the model or the event stream is escaped: this
+   page can start a root process, so model-written text must never become markup. */
+let lastFocus=null;
+function openDialog(d){lastFocus=document.activeElement;d.classList.add('on');
+  const x=d.querySelector('.x'); if(x)x.focus();}
+function closeDialog(d){d.classList.remove('on');if(lastFocus&&document.contains(lastFocus))lastFocus.focus();}
+/* row with plain text (escaped); `dash` is shown for an empty value */
+function rt(k,v,dash=''){v=(v==null?'':String(v)).trim();if(!v)v=dash;
+  return v?`<div class="row"><div class="rk">${k}</div><div class="rv">${esc(v)}</div></div>`:'';}
+function pre(k,v){v=(v==null?'':String(v)).trim();
+  return v?`<div class="row"><div class="rk">${k}</div><pre>${esc(v)}</pre></div>`:'';}
+/* ── remediation: what to fix, per technique ──
+   Text here is the model's (or the pipeline's, when marked): it is a recommendation and
+   changes nothing. A proposed rule counts only once the sensor itself verified it. */
+const RULE_STATUS={proposed:'proposed — test pending',verified:'verified on the sensor',noisy:'too noisy',
+  no_catch:'did not catch the probe',invalid:'rejected by Falco',not_loaded:'not loaded',not_tested:'not tested'};
+const RULE_RANK={verified:0,proposed:1,not_tested:1,no_catch:2,noisy:2,invalid:3,not_loaded:3};
+/* root-cause codes of older records, in words */
+function remText(v){return ({no_rule:'No Falco rule covers this technique: the probe ran and nothing fired.',
+  pipeline_error:'The pipeline crashed on this technique.'})[v]||v||'';}
+function ruleRows(t){
+  const p=t.proposed_rule; if(!p)return '';
+  return `<div class="row"><div class="rk">Rule written by the model</div><div class="rv"><b>${esc(p.name||'')}</b>`
+    +` <span class="rchip ${p.status==='verified'?'hit':p.status==='proposed'||p.status==='not_tested'?'unc':'miss'}">${esc(RULE_STATUS[p.status]||p.status)}</span>`
+    +(p.detail?`<div class="revised">${esc(p.detail)}</div>`:'')
+    +(p.rationale?`<div class="revised">${esc(p.rationale)}</div>`:'')+`</div></div>`
+    +(p.yaml?`<div class="row"><div class="rk">Proposed Falco rule</div><pre>${esc(p.yaml)}</pre></div>`:'');
+}
+let remFilter='all';
+function remItems(){
+  const rank=t=>t.verdict==='missed'?(t.proposed_rule?(RULE_RANK[t.proposed_rule.status]??2):3)
+    :t.verdict==='uncertain'?4:5;
+  return S.order.map(id=>S.techniques[id])
+    .filter(t=>t.verdict!=='skipped'&&(t.recommendation||t.root_cause||t.proposed_rule))
+    .sort((a,b)=>rank(a)-rank(b)||String(a.id).localeCompare(String(b.id)));
+}
+function remHTML(t){
+  const p=t.proposed_rule,vc=t.verdict==='missed'?'miss':t.verdict==='detected'?'hit':t.verdict==='uncertain'?'unc':'';
+  return `<article class="rem ${esc(t.verdict||'')}" data-id="${esc(t.id)}">
+    <div class="rh"><span class="rid">${esc(t.id)}</span><span class="rnm">${esc(t.name||'')}</span>
+      <span class="rchip ${vc}">${esc(labelOf(stateOf(t)))}</span><span class="rchip">${esc(t.severity||'')}</span>
+      ${t.explained_by==='pipeline'?'<span class="rchip">pipeline note</span>':''}</div>
+    <dl>
+      ${t.detected_by_rules&&t.detected_by_rules.length?`<dt>Detected by</dt><dd>${esc(t.detected_by_rules.join(', '))}</dd>`:''}
+      ${t.root_cause?`<dt>Root cause</dt><dd>${esc(t.root_cause)}</dd>`:''}
+      ${t.recommendation?`<dt>Recommendation</dt><dd>${esc(t.recommendation)}</dd>`:''}
+      ${p?`<dt>Rule written by the model</dt><dd><b>${esc(p.name||'')}</b> <span class="rchip ${p.status==='verified'?'hit':p.status==='proposed'||p.status==='not_tested'?'unc':'miss'}">${esc(RULE_STATUS[p.status]||p.status)}</span>${p.detail&&p.status!=='verified'?`\n${esc(p.detail)}`:''}${p.rationale?`\n${esc(p.rationale)}`:''}</dd>`:''}
+      ${p&&p.yaml?`<dt>Proposed Falco rule</dt><dd><pre>${esc(p.yaml)}</pre></dd>`:''}
+    </dl></article>`;
+}
+function renderRemed(){
+  const el=document.getElementById('remList'); if(!el)return;
+  const items=remItems();
+  const show=items.filter(t=>remFilter==='misses'?t.verdict==='missed':remFilter==='rules'?!!t.proposed_rule
+    :remFilter==='detected'?t.verdict==='detected':true);
+  document.getElementById('remCount').textContent=String(items.length);
+  const go=document.getElementById('btnRemed'); if(go)go.hidden=!items.length;   // Matrix → this assessment's recommendations
+  const crumb=document.getElementById('remCrumb');
+  if(crumb)crumb.textContent='Recommendations · '+(S.engagement&&S.engagement!=='—'&&S.total?'run '+S.engagement:'nothing open');
+  const verified=items.filter(t=>t.proposed_rule&&t.proposed_rule.status==='verified'&&t.proposed_rule.yaml);
+  const cp=document.getElementById('remCopy'); if(cp)cp.hidden=!verified.length;
+  if(!items.length){
+    el.innerHTML='<div class="empty">No recommendations yet. They appear with each result while a test runs, or open a recorded run from History.</div>';
+    return;
+  }
+  el.innerHTML=show.map(remHTML).join('')||'<div class="empty">Nothing in this group.</div>';
+  el.querySelectorAll('.rem').forEach(a=>{a.onclick=()=>openModal(a.dataset.id);a.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();openModal(a.dataset.id);}};a.tabIndex=0;a.setAttribute('role','button');});
+}
+const _goRemed=document.getElementById('btnRemed'); if(_goRemed)_goRemed.onclick=()=>selectTab('remed');
+document.querySelectorAll('#remFilters button').forEach(b=>b.onclick=()=>{remFilter=b.dataset.f;
+  document.querySelectorAll('#remFilters button').forEach(x=>x.classList.toggle('on',x===b));renderRemed();});
+document.getElementById('remCopy').onclick=async()=>{
+  const cp=document.getElementById('remCopy');
+  const text=remItems().filter(t=>t.proposed_rule&&t.proposed_rule.status==='verified'&&t.proposed_rule.yaml)
+    .map(t=>`# ${t.id} — ${t.name||''}
+${t.proposed_rule.yaml}`).join('\n\n');
+  try{ await navigator.clipboard.writeText(text); const old=cp.textContent; cp.textContent='Copied ✓';
+    setTimeout(()=>{cp.textContent=old;},1500); }
+  catch(e){ showNotice('Could not copy to the clipboard',['Select the rules in the cards instead.'],S.engagement,'warn'); }
+};
+function openModal(id){
+  const t=S.techniques[id];if(!t)return;
+  $('#mId').textContent=t.id;$('#mName').textContent=t.name||'';
+  const r=(k,v)=>v?`<div class="row"><div class="rk">${k}</div><div class="rv">${v}</div></div>`:'';   // trusted markup only
+  const state=stateOf(t),vlabel=labelOf(state);
+  const vcolor=t.verdict==='detected'?'hit':t.verdict==='missed'?'miss':t.verdict==='uncertain'?'unc':state==='running'?'run':'dim';
+  const ml=mitreURL(t.mitre);
+  const mitreHTML=t.mitre?(ml?`<a class="mlink" href="${ml}" target="_blank" rel="noopener">${esc(t.mitre)} ↗</a>`:esc(t.mitre)):'—';
+  const revised=t.revised_from
+    ?`<div class="revised">Revised from ${esc(t.revised_from)} — ${esc(t.sensor_note||'measured while the sensor was degraded')}</div>`:'';
+  $('#mBody').innerHTML=
+    r('Status',`<b style="color:var(--${vcolor})">${esc(vlabel.toUpperCase())}</b>`+
+      (t.confidence&&t.confidence!=='n/a'?` · ${esc(t.confidence)} confidence`:'')+revised)
+    +r('MITRE ATT&CK / Category',`${mitreHTML} · ${esc(t.category||'')} · ${esc(t.severity||'')}`)
+    +pre('Technique definition',t.probe_hint)
+    +rt('Expected outcome',t.expected)
+    +rt('Probe',ORIGIN_LABEL[t.probe_origin]||t.probe_origin)
+    +rt('EDR alert fired',t.alert_fired===true?'yes':t.alert_fired===false?'no':'','—')
+    +rt('Detected by rule',(t.detected_by_rules||[]).join(', '),'—')
+    +rt('Canary confirmed',t.canary_confirmed?'yes (probe executed)':'','—')
+    +pre('Probe command',t.probe_cmd)
+    +rt('Root cause',t.root_cause)
+    +rt('Recommendation',t.recommendation)
+    +rt('Explanation written by',t.explained_by==='model'?'the model, from the evidence above'
+      :t.explained_by==='pipeline'?'the pipeline — the model gave no usable explanation for this technique':'')
+    +ruleRows(t)
+    +rt(state==='skipped'?'Skip reason':'Decision evidence',evidenceText(t.skipReason||t.reason));
+  openDialog($('#modal'));
+}
+function closeModal(){closeDialog($('#modal'));}
+$('#modal').onclick=e=>{if(e.target.id==='modal')closeModal();};
+/* Escape closes the open dialog; Tab stays inside it */
+document.addEventListener('keydown',e=>{
+  const d=$$('.modal.on').pop(); if(!d)return;
+  if(e.key==='Escape'){ if(d.id==='modal')closeModal(); else closeLaunch(); return; }
+  if(e.key!=='Tab')return;
+  const f=[...d.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')]
+    .filter(x=>!x.disabled&&x.offsetParent!==null);
+  if(!f.length)return;
+  const first=f[0],last=f[f.length-1];
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+});
+
+/* ── test history (independent run records) ── */
+function fmtWhen(s){
+  if(!s)return'';
+  let d;
+  const m=/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(s);
+  d=m?new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`):new Date(s);
+  if(isNaN(d))return s;
+  return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})
+    +' · '+d.toLocaleTimeString('en-GB',{hour12:false});
+}
+async function loadRuns(){
+  const el=$('#runsList');
+  let runs;
+  try{ runs=await (await fetch('/api/runs')).json(); }
+  catch(e){ el.innerHTML='<div class="empty">Could not load run history.</div>'; return; }
+  $('#runsCount').textContent=runs.length+' run'+(runs.length===1?'':'s')+' recorded';
+  if(!runs.length){ el.innerHTML='<div class="empty">No runs recorded yet. Hit Run to create one.</div>'; return; }
+  const seg=(n,tot,c)=>n?`<i class="${c}" style="width:${(n/(tot||1)*100).toFixed(2)}%"></i>`:'';
+  el.innerHTML=runs.map((r,i)=>{
+    const tot=r.total||0;
+    return `<div class="run" style="--i:${i}">
+      <div class="when">
+        <div class="eng">${esc(r.engagement)}${r.outcome&&r.outcome!=='complete'?`<span class="outcome">${esc(r.outcome)}</span>`:''}</div>
+        <div class="ts">started ${fmtWhen(r.started_at||r.timestamp)}${r.duration_s!=null?' · '+fmtDur(r.duration_s):''}</div>
+        <div class="mdl">${esc((r.model||'').split('/').pop())} · ${esc(r.edr)}/${esc(r.os)}</div>
+      </div>
+      <div class="mid">
+        <div class="vbar">${seg(r.detected,tot,'d')}${seg(r.missed,tot,'m')}${seg(r.uncertain,tot,'u')}${seg(r.skipped,tot,'s')}</div>
+        <div class="legend">
+          <span class="d">● <b>${r.detected}</b> detected</span>
+          <span class="m">● <b>${r.missed}</b> missed</span>
+          ${r.uncertain?`<span class="u">● <b>${r.uncertain}</b> uncertain</span>`:''}
+          ${r.skipped?`<span class="s">● <b>${r.skipped}</b> not tested</span>`:''}
+          <span class="tt">${tot} techniques</span>
+          ${r.sensor_restarts?`<span class="tt">sensor restarted ×${r.sensor_restarts}</span>`:''}
+        </div>
+      </div>
+      <div class="right">
+        <div class="cov">${r.coverage_pct}%</div>
+        <div class="cost">${money(r.cost)}</div>
+        <div class="tok">${fmt((r.prompt_tokens||0)+(r.eval_tokens||0))} tok · ${r.calls} calls</div>
+        <button class="view" data-file="${esc(r.file)}">View ↗</button>
+      </div>
+    </div>`;
+  }).join('');
+  $$('#runsList .view').forEach(b=>b.onclick=()=>viewRun(b.dataset.file));
+}
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function viewRun(file,{unlessLive=false}={}){
+  let data, err='';
+  try{
+    const r=await fetch('/api/run?file='+encodeURIComponent(file));
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    data=await r.json();
+  }catch(e){ err='The dashboard did not return the run ('+e.message+').'; }
+  if(!err&&(!data||!Array.isArray(data.findings))) err='The dashboard has no record of a run named "'+file+'".';
+  if(!err&&!data.findings.length) err='This run recorded no findings.';
+  if(err){
+    if(unlessLive) return;              // a silent auto-load is not worth an alarm
+    showNotice('Could not open the run',[err],file,'warn');
+    selectTab('matrix');
+    return;
+  }
+  if(unlessLive&&liveProcess) return;
+  loadRun(data,file);
+  // results live on the Matrix tab now — show the selected engagement there
+  selectTab('matrix');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function loadRun(data,file){
+  resetAll();
+  showNotice(null);
+  S.backend='openrouter';S.model=data.model||'';S.edr=data.edr||'falco';S.os=data.os||'linux';
+  S.engagement=(file?file.replace(/-[a-z0-9]+-\d{8}-\d{6}\.json$/,''):'archived run');
+  // the status badge already says "archived"; repeating it here cut the model name short
+  $('#modelBadge').innerHTML=`MODEL <b>${esc((data.model||'').split('/').pop())}</b>`;
+  $('#engV').textContent=S.engagement;
+  $('#targetLbl').textContent=`${S.edr} · ${S.os}`;
+  S.total=data.findings.length;
+  data.findings.forEach(f=>{
+    ensure(f.technique_id,{name:f.technique_name,category:f.category,mitre:f.mitre,severity:f.severity});
+    const t=S.techniques[f.technique_id];
+    t.verdict=f.verdict;t.confidence=f.confidence;t.alert_fired=f.alert_fired;
+    t.detected_by_rules=f.detected_by_rules;t.probe_cmd=f.probe_cmd;
+    t.root_cause=remText(f.root_cause);t.recommendation=f.recommendation;
+    t.explained_by=f.explanation_source||'';t.proposed_rule=f.proposed_rule||null;
+    t.canary_confirmed=(f.fp_avoidance||{}).canary_confirmed;
+    t.reason=f.decision_evidence||f.root_cause;
+    t.probe_origin=f.probe_origin;t.revised_from=f.revised_from;t.sensor_note=f.sensor_note;
+    t.skipReason=f.skipped?(f.reason||''):'';
+  });
+  const ls=data.llm_stats||{},bs=ls.by_stage||{};
+  S.calls=ls.calls||0;S.ptok=ls.prompt_tokens_total||0;S.otok=ls.eval_tokens_total||0;
+  S.rtok=ls.reasoning_tokens_total||0;S.cost=data.cost_total||0;S.latSum=0;
+  STAGES.forEach(s=>{const st=bs[s]||{};S.stage[s]={calls:st.calls||0,
+    ptok:st.prompt_tokens||0,otok:st.eval_tokens||0,rtok:st.reasoning_tokens||0,
+    time:st.total_s||0,cost:st.cost||0};S.latSum+=st.total_s||0;});
+  // This engagement's run is finished (a results file exists), so it is Complete
+  // — shown for THIS engagement only; live events are ignored while pinned.
+  const restarts=(data.sensor_events||[]).filter(x=>x&&x.restarted);
+  S.done=true;S._viewing=true;S.archiveTime=data.started_at||data.timestamp||null;
+  S.runMeta={startedAt:data.started_at||null,endedAt:data.ended_at||null,durationS:data.duration_s,
+    outcome:data.outcome||'complete',restarts:restarts.length};
+  setStatus('Complete · archived','done');
+  if(S.runMeta.outcome!=='complete'){
+    const skipped=data.findings.filter(f=>f.skipped).length;
+    showNotice(outcomeTitle(S.runMeta.outcome),
+      [skipped?`${skipped} technique${skipped===1?' was':'s were'} not measured and are listed as skipped — not missed.`:''],
+      S.engagement,'warn');
+  }else if(restarts.length){
+    showNotice('The sensor was restarted for this run',
+      restarts.map(x=>`${x.reason==='preflight'?'before':'during'} the run: `+
+        `${x.restart_reason||(x.before&&x.before.status)||'degraded'} → ${x.status||''}`),
+      S.engagement,'info');
+  }else showNotice(null);
+  S.rules=data.rules||null;S.rules_verified=(data.rules_verified)||(data.rules&&data.rules.verified||[]).map(x=>x.split(':')[0]);
+  renderResultSource();
+  paintOverview();paintMeters();renderGrid();renderRemed();
+}
+
+/* ── technique catalog (whole framework, independent of any run) ── */
+let catData=[], catState='idle', catFilter='all', catQuery='', _catTimer=null;
+async function loadCatalog(){
+  if(!catData.length){
+    catState='loading';
+    try{
+      const res=await fetch('/api/techniques'), data=await res.json();
+      if(!res.ok||!Array.isArray(data)){ catState='failed'; $('#catList').innerHTML='<div class="empty">'+esc((data&&data.error)||'The dashboard could not load the catalog.')+'</div>'; return; }
+      catData=data; catState='ok';
+      if(!S._selInit){S._sel=new Set(catData.map(t=>t.id));S._selInit=true;}   // every technique is picked until the user chooses
+    }catch(e){ catState='failed'; $('#catList').innerHTML='<div class="empty">Could not load the catalog: the dashboard did not answer.</div>'; return; }
+  }
+  renderCatalog();
+}
+function catCardHTML(t){
+  const cls=t.in_matrix?'active':'excluded';
+  const chip=t.in_matrix?'Active':'Excluded';
+  return `<div class="card catcard ${cls} clickable" data-id="${esc(t.id)}" tabindex="0" role="button"
+    aria-label="${esc(t.id)}: ${esc(t.name)} — ${chip}">
+    <div class="id">${esc(t.id)}<span class="os">${esc(t.os)}</span></div>
+    <div class="nm">${esc(t.name)}</div>
+    <div class="meta"><span class="mitre">${esc(t.mitre)}</span>
+      <span class="sev ${esc(t.severity)}">${esc(t.severity)}</span></div>
+    ${t.has_probe?'<div class="probe">● prebuilt probe</div>':''}
+  </div>`;
+}
+function renderCatalog(){
+  const q=catQuery.toLowerCase().trim();
+  const list=catData.filter(t=>{
+    if(catFilter==='active'&&!t.in_matrix)return false;
+    if(catFilter==='excluded'&&t.in_matrix)return false;
+    if(q){const hay=(t.id+' '+t.name+' '+t.mitre+' '+t.category+' '+t.os).toLowerCase();
+      if(!hay.includes(q))return false;}
+    return true;
+  });
+  $('#catCount').textContent=list.length+' / '+catData.length;
+  if(!list.length){ $('#catList').innerHTML='<div class="empty">No techniques match.</div>'; return; }
+  const groups={};
+  list.forEach(t=>{(groups[t.category]=groups[t.category]||[]).push(t);});
+  $('#catList').innerHTML=Object.keys(groups).sort().map(cat=>
+    `<div class="catgroup"><h3>${esc(cat)} <span class="n">${groups[cat].length}</span></h3>
+      <div class="grid">${groups[cat].map(catCardHTML).join('')}</div></div>`).join('');
+  $$('#catList .catcard').forEach(c=>{c.onclick=()=>openCatalog(c.dataset.id);activateOnEnter(c);});
+}
+function openCatalog(id){
+  const t=catData.find(x=>x.id===id); if(!t)return;
+  $('#mId').textContent=t.id; $('#mName').textContent=t.name||'';
+  const r=(k,v)=>v?`<div class="row"><div class="rk">${k}</div><div class="rv">${v}</div></div>`:'';
+  const pre=(k,v)=>v?`<div class="row"><div class="rk">${k}</div><pre>${String(v).replace(/</g,'&lt;')}</pre></div>`:'';
+  const ml=mitreURL(t.mitre);
+  const mitreHTML=t.mitre?(ml?`<a class="mlink" href="${ml}" target="_blank" rel="noopener">${t.mitre} ↗</a>`:t.mitre):'—';
+  const status=t.in_matrix
+    ? '<b style="color:var(--hit)">ACTIVE IN MATRIX</b>'
+    : `<b style="color:var(--dim)">EXCLUDED</b> · ${esc(t.excluded_reason||'')}`;
+  $('#mBody').innerHTML=
+    r('Status',status)
+    +r('MITRE ATT&CK / Category',`${mitreHTML} · ${esc(t.category)} · ${esc(t.severity)} · ${esc(t.os)}`)
+    +r('Prebuilt probe',t.has_probe?'yes — runs the real technique':'no — not yet implemented')
+    +pre('Technique definition',t.probe_hint)
+    +rt('Expected outcome',t.expected);
+  openDialog($('#modal'));
+}
+$$('#catFilters button').forEach(b=>b.onclick=()=>{catFilter=b.dataset.f;
+  $$('#catFilters button').forEach(x=>x.classList.toggle('on',x===b));renderCatalog();});
+$('#catSearch').oninput=e=>{catQuery=e.target.value;clearTimeout(_catTimer);
+  _catTimer=setTimeout(renderCatalog,120);};
+
+/* ── Matrix: a launch pad first ──
+   Ready: the techniques, picked for the next test. Nothing from an earlier run is
+   shown until one is opened on purpose (History, or the picker on this tab).
+   Assessment: a test in progress, or one that was opened, with its results. */
+function matrixMode(){return (S.order.length||S.terminal||S.eventRun)?'assessment':'ready';}
+async function matrixEnsureLoaded(){
+  if(matrixMode()!=='ready') return;
+  if(!catData.length) await loadCatalog();
+  if(matrixMode()==='ready'){ renderGrid();paintOverview(); }   // a run may have started while the list loaded
+}
+function startNewTest(){
+  if(liveProcess&&!S._viewing) return;         // a run is live: its board stays
+  S._viewing=false;S.terminal=null;S.eventRun=null;S.stopped=false;liveStreamKey=null;S.endCheck=0;
+  resetAll();showNotice(null);
+  matrixEnsureLoaded();renderResultSource();
+}
+function syncMatrix(){
+  const ready=matrixMode()==='ready';
+  const show=(id,on)=>{const el=document.getElementById(id);if(el)el.hidden=!on;};
+  show('matrixTiles',!ready);show('covRing',!ready);show('fullFilters',!ready);
+  show('viewToggle',!ready);show('readyCtl',ready);
+  const set=(id,text)=>{const el=document.getElementById(id);if(el)el.textContent=text;};
+  set('matrixH2',ready?'Techniques':'Results');
+  set('matrixCrumb',ready?'Technique matrix':'Assessment results');
+  set('matrixSub',ready
+    ?'Every technique this console can run against Falco on Linux. Pick the ones to test and start it; the results appear here while it runs. Earlier results stay in History until you open one.'
+    :'The assessment on the board — every technique, its verdict, and the Falco rule that caught it.');
+  const picked=S._sel.size;
+  set('engLbl',ready?'RECORDED RUNS':'ENGAGEMENT');
+  if(ready)set('engV','open one');
+  const b=document.getElementById('btnTest');
+  if(b){
+    b.textContent=ready?`▶ Test ${picked} technique${picked===1?'':'s'}`:'▶ New test';
+    b.hidden=!!(liveProcess&&!S._viewing);
+  }
+}
+/* what the next test runs: null = the whole matrix */
+function testSelection(){
+  if(matrixMode()!=='ready'||!catData.length) return null;
+  const ids=catData.map(t=>t.id).filter(id=>S._sel.has(id));
+  return ids.length===catData.length?null:ids;
+}
+function readyCardHTML(t,i){
+  const on=S._sel.has(t.id);
+  return `<div class="card ready clickable ${on?'picked':''}" data-id="${esc(t.id)}" style="--i:${i}" tabindex="0" role="button"
+    aria-label="${esc(t.id)}: ${esc(t.name)} — ready, ${on?'picked':'not picked'} for the next test">
+    <div class="verdict">Ready</div>
+    <div class="id">${esc(t.id)}</div>
+    <div class="nm">${esc(t.name)}</div>
+    <div class="meta"><span class="mitre">${esc(t.mitre||'')}</span>
+      <span class="sev ${esc(t.severity||'')}">${esc(t.severity||'')}</span></div>
+    <div class="conf">${t.has_probe?'verified probe':'no probe yet — the model would write one'}</div>
+    <label class="pick"><input type="checkbox" data-id="${esc(t.id)}" ${on?'checked':''}> Test</label>
+  </div>`;
+}
+function paintSelection(){
+  $$('#resultsView .card.ready').forEach(c=>{
+    const on=S._sel.has(c.dataset.id),t=catData.find(x=>x.id===c.dataset.id);
+    c.classList.toggle('picked',on);
+    c.setAttribute('aria-label',`${c.dataset.id}: ${t?t.name:''} — ready, ${on?'picked':'not picked'} for the next test`);
+  });
+  syncMatrix();paintOverview();
+}
+
+/* ── consumption: per-run token/cost list; click a run → its breakdown ── */
+async function loadCostRuns(){
+  const el=$('#costRuns');
+  let runs;
+  try{ runs=await (await fetch('/api/runs')).json(); }
+  catch(e){ el.innerHTML='<div class="empty">Could not load runs.</div>'; return; }
+  $('#costCount').textContent=runs.length+' run'+(runs.length===1?'':'s');
+  if(!runs.length){ el.innerHTML='<div class="empty">No runs yet — launch an assessment.</div>'; return; }
+  el.innerHTML=runs.map((r,i)=>`<div class="run" style="--i:${i}" data-file="${esc(r.file)}">
+      <div class="when"><div class="eng">${esc(r.engagement)}</div>
+        <div class="ts">started ${fmtWhen(r.started_at||r.timestamp)}${r.duration_s!=null?' · '+fmtDur(r.duration_s):''}</div>
+        <div class="mdl">${esc((r.model||'').split('/').pop())} · ${r.calls} calls</div></div>
+      <div class="mid"><div class="legend">
+        <span><b>${fmt((r.prompt_tokens||0)+(r.eval_tokens||0))}</b> tokens</span>
+        <span class="tt">${fmt(r.prompt_tokens||0)} in · ${fmt(r.eval_tokens||0)} out</span>
+      </div></div>
+      <div class="right"><div class="cost" style="font-size:23px">${money(r.cost)}</div>
+        <button class="view" data-file="${esc(r.file)}">Breakdown ↗</button></div>
+    </div>`).join('');
+  $$('#costRuns .run').forEach(row=>row.onclick=()=>viewRunCost(row.dataset.file));
+}
+async function viewRunCost(file){
+  let data, err='';
+  try{
+    const r=await fetch('/api/run?file='+encodeURIComponent(file));
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    data=await r.json();
+  }catch(e){ err='the dashboard did not return it ('+e.message+').'; }
+  if(!err&&(!data||!Array.isArray(data.findings))) err='the dashboard has no record of it.';
+  if(err){ const ce=$('#costEng'); if(ce)ce.textContent='Could not open '+file+' — '+err; return; }
+  loadRun(data,file);                 // sets S incl. per-run llm_stats → paintMeters fills tiles+ledger
+  const eng=file.replace(/-[a-z0-9]+-\d{8}-\d{6}\.json$/,'');
+  const ce=$('#costEng'); if(ce)ce.textContent=eng;
+  // stay on the Consumption tab and scroll to the breakdown
+  selectTab('cost');
+  const bd=$('#costEng'); if(bd)bd.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+/* ── engagement picker on the Overview (click to switch engagement/coverage) ── */
+const engBadge=$('#engBadge'), engMenu=$('#engMenu');
+if(engBadge){
+  engBadge.addEventListener('click',async e=>{
+    e.stopPropagation();
+    const open=engBadge.classList.toggle('open');
+    if(open) await populateEngMenu();
+  });
+  engMenu.addEventListener('click',e=>e.stopPropagation());
+  document.addEventListener('click',()=>engBadge.classList.remove('open'));
+}
+async function populateEngMenu(){
+  engMenu.innerHTML='<div class="hd">Loading…</div>';
+  let runs=[], st={};
+  try{ runs=await (await fetch('/api/runs')).json(); }catch(e){}
+  try{ st=await (await fetch('/api/status')).json(); }catch(e){}
+  let html='<div class="hd">Engagements · '+runs.length+'</div>';
+  // back to the launch pad from an opened run (a live run keeps its board)
+  if(matrixMode()!=='ready'&&!(st&&st.running)){
+    html+='<div class="ei" data-new="1" tabindex="0" role="button"><div class="en"><b>New test</b>'
+      +'<small>back to the technique list — pick what to test</small></div><div class="ecov">▸</div></div>';
+  }
+  // Only offer a "Live" entry when a run is ACTUALLY running — otherwise it's
+  // misleading (there's no live stream to return to).
+  if(st&&st.running&&st.engagement){
+    html+=`<div class="ei live" data-live="1" tabindex="0" role="button"><div class="en"><b>${esc(st.engagement)}</b>`
+      +`<small>● running now — live</small></div><div class="ecov">live</div></div>`;
+  }
+  html+=runs.map(r=>`<div class="ei" data-file="${esc(r.file)}" tabindex="0" role="button">
+      <div class="en"><b>${esc(r.engagement)}</b>
+        <small>started ${fmtWhen(r.started_at||r.timestamp)} · ${r.detected}D / ${r.missed}M · $${(r.cost||0).toFixed(4)}</small></div>
+      <div class="ecov ${r.coverage_pct>=50?'hi':''}">${r.coverage_pct}%</div>
+    </div>`).join('') || '<div class="hd" style="color:var(--dim)">No runs yet — hit Run</div>';
+  engMenu.innerHTML=html;
+  $$('#engMenu .ei').forEach(it=>{
+    it.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();it.click();}});
+    it.addEventListener('click',()=>{
+      engBadge.classList.remove('open');
+      if(it.dataset.new){startNewTest();return;}
+      if(it.dataset.live){
+        S._viewing=false;
+        liveStreamKey=null;
+        pollStatus();
+        return;
+      }
+      if(it.dataset.file) viewRun(it.dataset.file);        // load that engagement onto the board
+    });
+  });
+}
+
+/* ── run notice: why the live run ended (abort / crash / vanished) ── */
+/* "stopped early" is right for an aborted or cut run; a run that tested everything
+   but ended on a failing sensor is a warning, not an early stop */
+function outcomeTitle(o){
+  return /^(stopped|aborted)/i.test(o||'')?'This run stopped early: '+o:'This run ended with a warning: '+o;}
+function showNotice(title,items,extra,cls){
+  const el=$('#runNotice'); if(!el)return;
+  if(!title){el.hidden=true;el.innerHTML='';return;}
+  el.hidden=false; el.className='notice'+(cls?' '+cls:'');
+  el.innerHTML=`<div class="nh">${esc(title)}</div>`+
+    (items&&items.filter(Boolean).length?`<ul>${items.filter(Boolean).map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:'')+
+    (extra?`<div class="ex">${esc(extra)}</div>`:'');
+}
+/* the pipeline's own log is the only place a crash reason is written: show its last lines */
+async function showRunLog(title,items,extra){
+  showNotice(title,items,extra);
+  let log=null; try{ log=await (await fetch('/api/runlog?lines=25')).json(); }catch(e){}
+  const el=$('#runNotice');
+  if(!log||!Array.isArray(log.lines)||!log.lines.length||!el||el.hidden) return;
+  el.insertAdjacentHTML('beforeend',
+    `<pre>${esc(log.lines.join('\n'))}</pre><div class="ex">last ${log.lines.length} lines of ${esc(log.path)}</div>`);
+}
+/* the pipeline exited without a terminal event: all the dashboard knows is the exit code */
+function runEndedSilently(s,engagement){
+  const lx=s.last_exit||{};
+  S.terminal={kind:'run_failed',silent:true,engagement,error:'the pipeline process exited before reporting a result'};
+  feed('sys','✕',`run ended without a result — process exit code ${lx.exit_code??'?'}${lx.ended_at?' at '+lx.ended_at:''}`,new Date().toISOString());
+  showRunLog('Run ended without a result',
+    [`The dashboard saw the pipeline process exit (code ${lx.exit_code??'?'}), but no result or reason reached the event stream. Last lines of its log:`],engagement);
+}
+function terminalLabel(t){
+  if(t.kind==='run_aborted') return ['Aborted · '+(t.stage||'preflight'),'fail'];
+  if(t.kind==='run_failed') return [t.silent?'Ended · no result':'Failed','fail'];
+  if(t.kind==='run_stopped') return ['Stopped',''];
+  return ['Complete','done'];
+}
+
+/* ── status ── */
+function setStatus(txt,cls){
+  $('#statusTxt').textContent=txt;
+  const d=$('#statusDot');d.className='dot '+(cls||'');
+  // keep the live-feed header honest: pulse only when a run is actually live
+  const fd=$('#feedDot'); if(fd)fd.className='dot '+(cls||'');
+  const fs=$('#feedState'); if(fs)fs.textContent=
+    cls==='live'?'Live agent feed':cls==='done'?'Agent feed · complete':cls==='pause'?'Agent feed · paused':cls==='fail'?'Agent feed · run ended unexpectedly':'Agent feed · idle';
+}
+
+function renderResultSource(){
+  const el=$('#resultSource');
+  if(!el) return;
+  if(S.unreachable>=2&&!S._viewing){
+    el.textContent='Cannot reach the dashboard ('+location.host+') — retrying every 2.5s. Everything below is the last state received.';
+    return;
+  }
+  if(S._viewing){
+    const m=S.runMeta||{};
+    const when=m.startedAt?' · started '+fmtWhen(m.startedAt):'';
+    const dur=m.durationS!=null?' · '+fmtDur(m.durationS):'';
+    const outcome=m.outcome&&m.outcome!=='complete'?' · '+m.outcome:'';
+    const live=liveProcess?' · Active on Kali: '+liveProcess.engagement:'';
+    el.textContent='Archived result · '+S.engagement+when+dur+outcome+live;
+  }else if(liveProcess){
+    const receiving=S.eventRun===liveProcess.engagement;
+    el.textContent=(receiving?'Live backend events · ':liveStreamConnected?'Connected to Kali stream · waiting for backend events · ':'Connecting to Kali event stream · ')+liveProcess.engagement;
+  }else if(S.terminal&&S.eventRun){
+    const [label]=terminalLabel(S.terminal);
+    const why=S.terminal.issues&&S.terminal.issues.length?S.terminal.issues[0]:(S.terminal.error||S.terminal.reason||'');
+    el.textContent='Last run '+S.eventRun+' — '+label+(why?' · '+why:'');
+  }else if(S.eventRun){
+    el.textContent='Recorded events · '+S.eventRun+' · no run currently active';
+  }else{
+    el.textContent=statusChecked?'No test open. Pick techniques and start one, or open a recorded run from History.':'Checking assessment status…';
+  }
+  // this runs at every status poll: the "New test" button must return as soon as a live run ends
+  const b=document.getElementById('btnTest'); if(b)b.hidden=!!(liveProcess&&!S._viewing);
+}
+
+/* ── event handling ── */
+function resetAll(){
+  S.total=0;S.selectedIds=[];S.techniques={};S.order=[];
+  S.calls=S.parseErr=S.ptok=S.otok=S.rtok=S.cost=S.latSum=0;
+  STAGES.forEach(s=>S.stage[s]={calls:0,ptok:0,otok:0,rtok:0,time:0,cost:0});
+  S.running=null;S.done=false;S.stopped=false;
+  S.eventRun=null;S.terminal=null;S.endCheck=0;S.runMeta=null;
+  S._seen=new Set();S._flash=null;S.rules=null;S.rules_verified=[];
+  clearFeed();paintOverview();paintMeters();renderGrid();renderRemed();
+}
+function ensure(id,seed){
+  if(!S.techniques[id]){S.techniques[id]=Object.assign({id},seed||{});S.order.push(id);}
+  else if(seed)Object.assign(S.techniques[id],seed);
+  return S.techniques[id];
+}
+
+function handle(e){
+  // While viewing an archived engagement, ignore the live SSE stream so the
+  // user's selection isn't wiped when the stream reconnects and replays the log.
+  if(S._viewing) return;
+  if(e.kind==='run_start'){
+    if(!liveProcess||liveProcess.engagement!==e.engagement) return;
+  }else if(e.kind!=='reset'&&!S.eventRun&&!(TERMINAL.includes(e.kind)&&liveProcess&&e.engagement===liveProcess.engagement)){
+    return;
+  }
+  switch(e.kind){
+    case 'reset': resetAll(); renderResultSource(); return;
+    case 'run_start':
+      if(launchConfirmation?.name===e.engagement) launchConfirmation=null;
+      resetAll();
+      showNotice(null);
+      S.runSerial++;
+      S.eventRun=e.engagement;
+      S.backend=e.backend;S.model=e.model;S.engagement=e.engagement;
+      S.edr=e.edr;S.os=e.os;
+      paintIdentity(e.backend,e.model,e.effort);
+      $('#engV').textContent=e.engagement;
+      $('#targetLbl').textContent=`${e.edr} · ${e.os}`;
+      setStatus('Running','live');
+      renderResultSource();
+      feed('sys','▶',`run started — ${e.backend} · ${e.model}`,e.t);
+      renderGrid();return;      // the launch pad gives way to the (still empty) board at once
+    case 'techniques_selected':
+      S.total=e.count;S.selectedIds=e.ids||[];
+      (e.techniques||[]).forEach(t=>ensure(t.id,t));
+      feed('sys','▶',`${e.count} techniques selected`,e.t);
+      paintOverview();renderGrid();return;
+    case 'surface_start': feed('stage','◆','surface — enumerating EDR',e.t);return;
+    case 'surface_done': feed('stage','◆','surface complete',e.t);return;
+    case 'technique_start':
+      ensure(e.technique_id,{name:e.name,category:e.category,mitre:e.mitre,severity:e.severity});
+      S.running=e.technique_id;
+      feed('sys','■',`${e.technique_id} — ${e.name}`,e.t);
+      paintOverview();renderGrid();return;
+    case 'stage':
+      feed('stage','◆',`${e.technique_id?e.technique_id+' · ':''}${e.stage} (~${fmt(e.prompt_tokens_est)} tok in)`,e.t);
+      return;
+    case 'exec':
+      feed('exec','$',e.cmd,e.t);return;
+    case 'exec_result':{
+      const err=e.returncode!==0;
+      const head=(e.output||'').split('\n')[0]||'';
+      feed('res'+(err?' err':''),'↳',`rc=${e.returncode}  ${head}`.slice(0,160),e.t);
+      return;}
+    case 'llm':{
+      S.calls++;S.ptok+=e.prompt_tokens||0;S.otok+=e.eval_tokens||0;
+      S.rtok+=e.reasoning_tokens||0;S.cost+=e.cost||0;S.latSum+=e.latency_s||0;
+      const st=S.stage[e.stage]||(S.stage[e.stage]={calls:0,ptok:0,otok:0,rtok:0,time:0,cost:0});
+      st.calls++;st.ptok+=e.prompt_tokens||0;st.otok+=e.eval_tokens||0;
+      st.rtok+=e.reasoning_tokens||0;st.time+=e.latency_s||0;st.cost+=e.cost||0;
+      feed('llm','◇',`${e.stage} · ${fmt(e.prompt_tokens)}→${fmt(e.eval_tokens)} tok`+
+        (e.reasoning_tokens?` (+${fmt(e.reasoning_tokens)} think)`:'')+
+        (e.cost?` · ${money(e.cost)}`:'')+` · ${(e.latency_s||0).toFixed(1)}s`,e.t);
+      paintMeters();return;}
+    // With a verified probe preferred the model is never asked: the plan, not a rescue
+    case 'prebuilt_preferred': feed('stage','◆',`${e.technique_id} · verified pre-built probe — the agent stage is skipped`,e.t);return;
+    case 'fallback': if(e.preferred)return;
+      feed('stage','◆',`${e.technique_id} · the model wrote no probe → pre-built probe`,e.t);return;
+    case 'fallback_ok': feed('stage','◆',`${e.technique_id} · ${e.preferred?'pre-built probe':'fallback probe'} ran`,e.t);return;
+    case 'salvage': feed('stage','◆',`${e.technique_id} · probe recovered from a command the agent had already run (it skipped its final answer)`,e.t);return;
+    case 'fallback_execution_incomplete': feed('stage','!',`${e.technique_id} · the pre-built probe did not run to the end — ${e.reason||''}`,e.t);return;
+    case 'verdict':{
+      const t=ensure(e.technique_id,{name:e.name,category:e.category,mitre:e.mitre,
+        severity:e.severity});
+      t.verdict=e.verdict;t.confidence=e.confidence;t.alert_fired=e.alert_fired;
+      t.detected_by_rules=e.detected_by_rules;
+      t.probe_cmd=e.probe_cmd;t.root_cause=remText(e.root_cause);t.recommendation=e.recommendation;
+      t.explained_by=e.explanation_source||'';
+      if(e.proposed_rule)t.proposed_rule=Object.assign(t.proposed_rule||{},{name:e.proposed_rule,status:'proposed'});
+      t.canary_confirmed=e.canary_confirmed;t.llm_verdict=e.llm_verdict;
+      t.reason=e.decision_evidence||e.reason;
+      if(e.probe_origin)t.probe_origin=e.probe_origin;
+      // a miss measured on a failing sensor is withdrawn by the pipeline: keep the trace
+      if(e.revised_from){t.revised_from=e.revised_from;t.sensor_note=e.reason||'';}
+      if(S.running===e.technique_id)S.running=null;
+      const vc=e.verdict==='detected'?'detected':e.verdict==='missed'?'missed':'';
+      feed('verdict '+vc,'●',`${e.technique_id} → ${(e.verdict||'').toUpperCase()}`+
+        (e.confidence&&e.confidence!=='n/a'?` (${e.confidence})`:'' )+
+        (e.revised_from?` · revised from ${e.revised_from}: ${e.reason||''}`:
+          e.verdict==='uncertain'&&(e.decision_evidence||e.reason)?` · ${e.decision_evidence||e.reason}`:''),e.t);
+      S._flash=e.technique_id;
+      paintOverview();paintMeters();renderGrid();renderRemed();
+      S._flash=null;return;}
+    case 'preflight':{
+      if(e.phase==='start'){feed('stage','◆','preflight — checking sensor health',e.t);return;}
+      (e.issues||[]).forEach(i=>feed('stage','!','preflight · '+i,e.t));
+      const h=e.health||{};
+      if(h.canary_latency_s!=null) feed('stage','◆',`preflight · sensor reported the canary in ${h.canary_latency_s}s`+
+        (h.sensor_clock_skew_s!=null?` · sensor clock ${Math.abs(h.sensor_clock_skew_s)}s off wall clock`:''),e.t);
+      feed('sys',e.status==='passed'?'✓':'!',e.status==='passed'?'preflight — all checks passed':'preflight — warnings, continuing with caution',e.t);
+      // the pipeline repaired the sensor itself: say so, the run goes on
+      if((h.notes||[]).length) showNotice('Sensor repaired before this run',h.notes,S.eventRun,'info');
+      return;}
+    case 'sensor_restart':
+    case 'sensor_health':{
+      const why=e.restart_reason||(e.before&&e.before.status)||'the sensor was degraded';
+      const ok=e.status==='ok';
+      if(e.stage==='preflight'){
+        // repaired before the first probe: the preflight notice explains it, the feed keeps the trace
+        feed('sys','↻',`sensor restarted before the run — ${why} → now ${ok?'healthy':e.status}`,e.t);
+        return;
+      }
+      feed('sys','↻',`${e.restarted?'sensor restarted':'sensor degraded'} — ${why} → now ${ok?'healthy again':e.status}`,e.t);
+      showNotice(e.restarted?'Sensor restarted during the run':'Sensor degraded during the run',
+        [`Why: ${why}.`,
+         e.restarted?`Now: ${ok?'healthy again':'still '+e.status}.`:`Now: ${e.status} — no restart was attempted.`,
+         ok||e.final?'':'The techniques after this point were not tested: a failing sensor proves nothing.',
+         (e.final?'Misses it calls into doubt':'Misses measured on the failing sensor')+
+           ' were changed to "uncertain" and are not counted.'],
+        S.eventRun,e.restarted&&ok?'info':'warn');
+      return;}
+    case 'run_paused':
+      setStatus('Paused','pause');feed('sys','❚❚','run paused by the operator — finishes the technique in progress',e.t);renderResultSource();return;
+    case 'run_resumed':
+      setStatus('Running','live');feed('sys','▶','run resumed by the operator',e.t);renderResultSource();return;
+    case 'run_aborted':
+      S.done=true;S.stopped=false;S.running=null;S.terminal=e;
+      if(launchConfirmation?.name===e.engagement) launchConfirmation=null;
+      setStatus('Aborted · '+(e.stage||'preflight'),'fail');
+      feed('sys','✕',`ABORTED at ${e.stage||'preflight'} — ${(e.issues||[]).join(' | ')}`,e.t);
+      showNotice('Run aborted at '+(e.stage||'preflight'),e.issues||[],e.engagement);
+      paintOverview();paintMeters();renderGrid();renderResultSource();return;
+    case 'run_failed':
+      S.done=true;S.stopped=false;S.running=null;S.terminal=e;
+      if(launchConfirmation?.name===e.engagement) launchConfirmation=null;
+      setStatus('Failed','fail');
+      feed('sys','✕','FAILED — '+(e.error||'the pipeline crashed'),e.t);
+      showRunLog('Run failed',[e.error||'the pipeline crashed'],e.engagement);
+      paintOverview();paintMeters();renderGrid();renderResultSource();return;
+    case 'run_stopped':
+      S.done=true;S.stopped=true;S.running=null;S.terminal=e;
+      if(launchConfirmation?.name===e.engagement) launchConfirmation=null;
+      setStatus('Stopped','');
+      feed('sys','■',`run stopped by operator · ${e.engagement||'active engagement'}`,e.t);
+      paintOverview();paintMeters();renderGrid();renderResultSource();return;
+    case 'operator_note':
+      feed('sys','!',e.message||'operator note',e.t);return;
+    case 'close_gaps':
+      S.rules=e;
+      if(e.phase==='start')feed('sys','⚙',`rules — testing ${e.proposed} rule${e.proposed===1?'':'s'} the model wrote for the misses`,e.t);
+      else if(e.phase==='done')feed('sys','⚙',`rules — ${e.verified} verified of ${e.proposed}`
+        +(e.noisy?` · ${e.noisy} too noisy`:'')+(e.no_catch?` · ${e.no_catch} did not catch the probe`:'')
+        +(e.invalid?` · ${e.invalid} rejected by Falco`:'')+(e.not_loaded?` · ${e.not_loaded} not loaded`:''),e.t);
+      else feed('sys','⚙',`rules — the test did not finish: ${e.error||''}`,e.t);
+      return;
+    case 'rule_result':{
+      const t=S.techniques[e.technique_id];
+      if(t)t.proposed_rule=Object.assign(t.proposed_rule||{},{name:e.rule_name,status:e.status,detail:e.detail||''});
+      feed('rule '+(e.status==='verified'?'detected':''),e.status==='verified'?'✓':'⚙',
+        `${e.technique_id} · rule “${e.rule_name||'?'}” → ${RULE_STATUS[e.status]||e.status}`
+        +(e.detail&&e.status!=='verified'?' · '+e.detail:''),e.t);
+      renderGrid();renderRemed();return;}
+    case 'run_done':
+      S.done=true;S.stopped=false;S.running=null;S.terminal=e;
+      setStatus('Complete','done');
+      feed('sys','✓',`done — ${e.detected} detected · ${e.missed} missed · `+
+        `${e.coverage_pct}% coverage · ${money(e.cost_total)}`+(e.duration_s?` · ${fmtDur(e.duration_s)}`:'')
+        +(e.rules&&e.rules.proposed?` · ${e.rules.verified} of ${e.rules.proposed} rules verified on the sensor`:''),e.t);
+      S.rules_verified=e.rules_verified||[];
+      S.runMeta={startedAt:e.started_at||null,durationS:e.duration_s,outcome:e.outcome||'complete',restarts:e.sensor_restarts||0};
+      if(e.outcome&&e.outcome!=='complete'){
+        const why=Object.values(S.techniques).find(t=>t.verdict==='skipped'&&/not tested/.test(t.reason||''));
+        showNotice(outcomeTitle(e.outcome),
+          [(why&&why.reason)||'', 'Techniques that were not measured are listed as skipped — not missed.'],S.eventRun,'warn');
+      }else showNotice(null);
+      paintOverview();paintMeters();renderGrid();renderResultSource();renderRemed();return;
+  }
+}
+
+/* ── run / pause / stop controls ── */
+const btnRun=$('#btnRun'), btnPause=$('#btnPause'), btnStop=$('#btnStop');
+let launchConfirmation=null;
+async function control(action,engagement,techniques){
+  try{
+    const body={action}; if(engagement)body.engagement=engagement;
+    if(techniques)body.techniques=techniques;
+    const r=await fetch('/api/control',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await r.json().catch(()=>null);
+    if(r.ok&&data?.ok===true) return data;
+    if(typeof data?.error==='string'&&data.error.trim()) return {ok:false,error:data.error};
+    return {ok:false,error:r.ok?'Invalid response from the dashboard.':`Dashboard returned HTTP ${r.status}.`};
+  }catch(e){ return {ok:false,error:'Could not reach the dashboard. Check the connection and the current run status.'}; }
+}
+/* ── launch-assessment dialog (name a test, then Run) ── */
+function showLaunchMessage(id,message=''){
+  const el=$(id);
+  el.textContent=message;
+  el.hidden=!message;
+}
+function openLaunch(){
+  if($('#launchRun').disabled) return;
+  const now=new Date(), pad=n=>String(n).padStart(2,'0');
+  $('#launchName').value=`test_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+  // the real technique count and the current selection, not a hard-coded number
+  const all=catData.length, picked=S._sel.size;
+  $('#launchScope').textContent=all
+    ?`Falco · Linux · ${picked===all?all+' techniques':picked+' of '+all+' techniques picked'}`
+    :'Falco · Linux';
+  showLaunchMessage('#launchErr');
+  showLaunchMessage('#launchProgress');
+  openDialog($('#launchModal'));
+  setTimeout(()=>{const i=$('#launchName'); i.focus(); i.select();},60);
+}
+function closeLaunch(){ closeDialog($('#launchModal')); }
+$('#launchModal').onclick=e=>{ if(e.target.id==='launchModal')closeLaunch(); };
+$('#launchName').addEventListener('keydown',e=>{ if(e.key==='Enter')$('#launchRun').click(); });
+$('#launchRun').onclick=async()=>{
+  const raw=$('#launchName').value.trim();
+  const eng=(raw||('test_'+Date.now())).replace(/[^A-Za-z0-9_.-]/g,'_').slice(0,64);
+  const btn=$('#launchRun');
+  if(btn.disabled) return;
+  const pick=testSelection();               // null = the whole matrix
+  if(pick&&pick.length===0){
+    showLaunchMessage('#launchErr','Could not start: pick at least one technique on the Matrix.');
+    return;
+  }
+  btn.disabled=true;
+  showLaunchMessage('#launchErr');
+  showLaunchMessage('#launchProgress','Waiting for the dashboard to respond…');
+  const startEventBefore=S.runSerial;
+  const r=await control('run',eng,pick);
+  btn.disabled=false;
+  showLaunchMessage('#launchProgress');
+  if(!r.ok){
+    showLaunchMessage('#launchErr','Could not start: '+r.error);
+    return;
+  }
+  S._viewing=false;
+  showNotice(null);
+  const name=r.engagement||eng;
+  if(S.engagement!==name || S.runSerial===startEventBefore){
+    launchConfirmation={name,deadline:Date.now()+8000};
+    setStatus('Waiting for run confirmation','');
+  }
+  closeLaunch();
+  $('#tabs button[data-tab="matrix"]').click();    // go watch it live
+  pollStatus();
+};
+/* header Run and the Overview "Start assessment" button both open the dialog */
+btnRun.onclick = openLaunch;
+const _bs=$('#btnStart'); if(_bs)_bs.onclick=openLaunch;
+/* the Matrix button: start a test from the technique list, or leave a result for a new test */
+const _bt=$('#btnTest'); if(_bt)_bt.onclick=()=>{matrixMode()==='ready'?openLaunch():startNewTest();};
+$('#selAll').onclick =()=>{S._sel=new Set(catData.map(t=>t.id));renderGrid();paintOverview();};
+$('#selNone').onclick=()=>{S._sel=new Set();renderGrid();paintOverview();};
+btnPause.onclick=async()=>{ const paused=btnPause.dataset.p==='1';
+  await control(paused?'resume':'pause'); pollStatus(); };
+btnStop.onclick =async()=>{ btnStop.disabled=true; await control('stop'); pollStatus(); };
+async function pollStatus(){
+  const request=++statusRequest;
+  let s;
+  try{
+    const response=await fetch('/api/status');
+    if(response.ok) s=await response.json();
+  }catch(e){}
+  if(request!==statusRequest) return;
+  if(typeof s?.running!=='boolean'){
+    // dashboard gone: say so, instead of sitting on the last state or on "Waiting"
+    S.unreachable++;
+    if(S.unreachable>=2&&!S._viewing) setStatus('Dashboard unreachable','fail');
+    if(launchConfirmation && !S._viewing) setStatus('Run status unavailable','');
+    renderResultSource();
+    return;
+  }
+  S.unreachable=0;
+  statusChecked=true;
+  liveProcess=s.running&&s.engagement?s:null;
+  // idle: the header still says what the next run will use
+  if(!liveProcess&&!S._viewing&&!S.eventRun&&s.backend)paintIdentity(s.backend,s.model,s.effort);
+  if(liveProcess&&!S._viewing){
+    const key=`${s.pid??''}:${s.engagement}`;
+    if(liveStreamKey!==key){
+      liveStreamKey=key;
+      resetAll();
+      showNotice(null);
+      S.engagement=s.engagement;
+      $('#engV').textContent=s.engagement;
+      connect();
+    }
+  }else if(!liveProcess){
+    liveStreamKey=null;
+    // The dashboard saw its child exit, but no terminal event reached the
+    // stream (killed, out of memory, dead before it could report). Give the
+    // SSE tail one poll to deliver it, then show what the dashboard knows.
+    if(!S._viewing&&S.eventRun&&!S.terminal){
+      if(!S.endCheck) S.endCheck=Date.now();
+      else if(Date.now()-S.endCheck>=1500) runEndedSilently(s,S.eventRun);
+    }
+  }
+  renderResultSource();
+  btnRun.disabled   = s.running;
+  btnPause.disabled = !s.running;
+  btnStop.disabled  = !s.running;
+  // a pause takes effect between techniques: "pausing" until the pipeline confirms
+  const ps=s.pause_state||(s.paused?'paused':'running');
+  btnPause.dataset.p= ps!=='running'?'1':'0';
+  btnPause.textContent = ps!=='running'?'Resume':'Pause';
+  btnPause.classList.toggle('on', ps!=='running');
+  if(!s.running&&!S._viewing&&!S.terminal&&!S.eventRun&&feedCount===0&&!feedEl.querySelector('.ln'))
+    feed('sys','·','No run active — press Run to start an assessment, or open a recorded one from History.',new Date().toISOString());
+  // Keep the status badge honest: "live" only when a run is actually running.
+  // (A stopped run never emits run_done, which used to leave a stale "live".)
+  if(!S._viewing){
+    if(launchConfirmation){
+      const name=launchConfirmation.name;
+      const sameRun=s.running&&s.engagement===name;
+      const lx=s.last_exit;
+      // it started and at once aborted / failed / was stopped, or it died before reporting anything
+      const endedHere=(S.terminal&&S.terminal.engagement===name)
+        ||(!!lx&&lx.engagement===name&&Date.now()>=launchConfirmation.deadline);
+      if(!sameRun&&!endedHere){
+        setStatus(Date.now()<launchConfirmation.deadline?'Waiting for run confirmation':'Start not confirmed','');
+        return;
+      }
+      launchConfirmation=null;
+      if(!sameRun&&!(S.terminal&&S.terminal.engagement===name)) runEndedSilently(s,name);
+    }
+    if(s.running){
+      const streaming=liveProcess&&S.eventRun===liveProcess.engagement;
+      setStatus(ps==='paused'?'Paused':ps==='pausing'?'Pausing…':
+        streaming?'Running':'Waiting for live events',ps==='paused'?'pause':streaming?'live':'');
+    }
+    else if(S.terminal) setStatus(...terminalLabel(S.terminal));
+    else if(S.stopped) setStatus('Stopped','');
+    else if(S.done) setStatus('Complete','done');
+    else if(S.order.length) setStatus('Idle','');
+    else setStatus('Ready','');
+  }
+}
+setInterval(pollStatus,2500); pollStatus();
+
+/* ── SSE connect ── */
+let es;
+function connect(){
+  es?.close();
+  liveStreamConnected=false;
+  renderResultSource();
+  const stream=new EventSource('/events');
+  es=stream;
+  stream.onopen=()=>{
+    if(es!==stream)return;
+    liveStreamConnected=true;
+    renderResultSource();
+  };
+  stream.onmessage=ev=>{if(es===stream){try{handle(JSON.parse(ev.data));}catch(e){}}};
+  stream.onerror=()=>{
+    if(es!==stream)return;
+    liveStreamConnected=false;
+    renderResultSource();
+    if(liveProcess&&!S._viewing)setStatus('Reconnecting…','');
+  };
+}
+const _rr=$('#runsRefresh'); if(_rr)_rr.onclick=loadRuns;
+const _cr=$('#costRefresh'); if(_cr)_cr.onclick=loadCostRuns;
+
+/* the technique list: the Matrix's launch pad, the launch dialog's scope line and the catalog tab */
+loadCatalog();
+
+paintOverview();paintMeters();
+matrixEnsureLoaded();
+</script>
+</body>
+</html>

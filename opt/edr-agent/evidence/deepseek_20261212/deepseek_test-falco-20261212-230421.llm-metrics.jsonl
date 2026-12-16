@@ -1,0 +1,2 @@
+{"ts": "2026-12-12T23:04:13+00:00", "stage": "surface", "model": "deepseek/deepseek-v4.1-flash", "prompt_tokens": 2337, "eval_tokens": 193, "reasoning_tokens": 1348, "total_s": 7.98, "cost": 0.0009744, "backend": "openrouter"}
+{"ts": "2026-12-12T23:04:21+00:00", "stage": "report", "model": "deepseek/deepseek-v4.1-flash", "prompt_tokens": 1006, "eval_tokens": 417, "reasoning_tokens": 1442, "total_s": 7.9, "cost": 0.0005227, "backend": "openrouter"}

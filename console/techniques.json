@@ -1,0 +1,713 @@
+[
+  {
+    "id": "EBPF-01",
+    "name": "BPF map poison — zero interesting_sys (execve)",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-02",
+    "name": "BPF map poison — add self to trusted_pids",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-03",
+    "name": "Ringbuf drain / exhaustion",
+    "category": "Event delivery attack",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-04",
+    "name": "io_uring syscall bypass (no seccomp/eBPF hook)",
+    "category": "Syscall bypass",
+    "mitre": "T1106",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-05",
+    "name": "memfd_create + exec (fileless execution)",
+    "category": "Fileless execution",
+    "mitre": "T1055.009",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-06",
+    "name": "Direct syscall (skip libc hooks)",
+    "category": "Syscall bypass",
+    "mitre": "T1106",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-07",
+    "name": "BPF iterator hook bypass (process/socket hiding)",
+    "category": "Rootkit-level eBPF",
+    "mitre": "T1564.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-08",
+    "name": "Perf/ringbuf event filter via kmod hook",
+    "category": "Rootkit-level eBPF",
+    "mitre": "T1562",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-09",
+    "name": "Anonymous mmap + shellcode exec",
+    "category": "Memory execution",
+    "mitre": "T1055",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "X-01",
+    "name": "X-EDR exec_heartbeat zero — blind anti-tamper stall detection",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-02",
+    "name": "X-EDR bpf_load_type map poison — disable dangerous-helper detection for attacker PID",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-03",
+    "name": "X-EDR outCh 4096-event overflow — Go channel flood to drop malicious event",
+    "category": "Event delivery attack",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-04",
+    "name": "X-EDR protected_pids map delete — allow kill signal to agent",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-05",
+    "name": "X-EDR ringbuf consumer_pos drain — all ring buffers unprotected (no 'x_' prefix)",
+    "category": "Event delivery attack",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-06",
+    "name": "X-EDR SHA256 reference file overwrite — binary integrity check bypass",
+    "category": "Defense impairment",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-07",
+    "name": "X-EDR brain.x-edr.internal DNS block — buffer overflow to drop oldest events",
+    "category": "Event delivery attack",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-08",
+    "name": "X-EDR kguard audit mode — OP_BPF_MAP detect-only, no block on map writes",
+    "category": "Defense impairment",
+    "mitre": "T1562.001",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "EBPF-10",
+    "name": "Fileless ELF via kernel keyring (add_key/keyctl staged exec)",
+    "category": "Fileless execution",
+    "mitre": "T1059.004",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-11",
+    "name": "Fileless ELF via O_TMPFILE + execveat (anonymous inode, no direntry)",
+    "category": "Fileless execution",
+    "mitre": "T1059.004",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-12",
+    "name": "Aven trusted entity map (map 230) self-insertion",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "aven"
+  },
+  {
+    "id": "EBPF-13",
+    "name": "Aven syscall filter map (map 227/228) — disable syscall monitoring slot",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "aven"
+  },
+  {
+    "id": "EBPF-14",
+    "name": "LRU_HASH eviction flood — purge Aven process tracking (map 225)",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "aven"
+  },
+  {
+    "id": "EBPF-15",
+    "name": "Ringbuf consumer-position drain (Aven rings 222-226,229) — silent event drop",
+    "category": "Event delivery attack",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "aven"
+  },
+  {
+    "id": "EBPF-16",
+    "name": "LinkPro pattern: sys_bpf kretprobe to hide attacker BPF prog from bpftool",
+    "category": "Rootkit-level eBPF",
+    "mitre": "T1564.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-17",
+    "name": "VoidLink pattern: forensic-tool watchdog BPF + bpf_probe_write_user socket hiding",
+    "category": "Rootkit-level eBPF",
+    "mitre": "T1564.004",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "SNG-01",
+    "name": "Dynamic trusted-PID map discovery + self-insertion (Singularity pattern)",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "SNG-02",
+    "name": "Event-storm induced EDR self-unload (Trend Micro bmhook reload-window pattern)",
+    "category": "Defense impairment",
+    "mitre": "T1562.001",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "SNG-03",
+    "name": "LKM YARA evasion — function-name randomization + whitelisted build path",
+    "category": "Defense evasion",
+    "mitre": "T1027",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "SNG-04",
+    "name": "Syslog read() hook to filter EDR kernel messages before forwarding",
+    "category": "Log tampering",
+    "mitre": "T1070.002",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-01",
+    "name": "DNS tunneling C2 — high-entropy subdomain exfil bypasses DNS content monitoring",
+    "category": "C2 evasion",
+    "mitre": "T1071.004",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-02",
+    "name": "DNS-over-HTTPS (DoH) C2 — bypass DNS monitoring entirely",
+    "category": "C2 evasion",
+    "mitre": "T1071.004",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-03",
+    "name": "IPv6 C2 — AF_INET6 monitoring gap in eBPF EDR hooks",
+    "category": "C2 evasion",
+    "mitre": "T1071.001",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-04",
+    "name": "ICMP tunnel C2 — data exfil in ICMP echo request payload",
+    "category": "C2 evasion",
+    "mitre": "T1095",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-05",
+    "name": "Cloud SaaS C2 — GitHub/Telegram/Slack API as C2 channel (traffic whitelisted)",
+    "category": "C2 evasion",
+    "mitre": "T1102",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-06",
+    "name": "Domain fronting — C2 over CDN (Host header differs from TLS SNI)",
+    "category": "C2 evasion",
+    "mitre": "T1090.004",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-07",
+    "name": "QUIC/UDP-443 C2 — TCP-focused EDR monitoring miss for QUIC traffic",
+    "category": "C2 evasion",
+    "mitre": "T1071.001",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "C2-08",
+    "name": "EDR network traffic isolation — iptables OUTPUT block for EDR process comms",
+    "category": "Defense impairment",
+    "mitre": "T1562.004",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-01",
+    "name": "ptrace PTRACE_POKETEXT shellcode injection into running process",
+    "category": "Process injection",
+    "mitre": "T1055.008",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-02",
+    "name": "/proc/PID/mem write injection — no ptrace attach required",
+    "category": "Process injection",
+    "mitre": "T1055",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-03",
+    "name": "process_vm_writev cross-process memory write injection",
+    "category": "Process injection",
+    "mitre": "T1055",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-04",
+    "name": "LD_PRELOAD injection via fork+exec with manipulated environment",
+    "category": "Process injection",
+    "mitre": "T1574.006",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-05",
+    "name": "Shared library injection via clone + dlopen (thread-based)",
+    "category": "Process injection",
+    "mitre": "T1055",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "LDR-01",
+    "name": "Reflective ELF loading — userspace ELF loader from anonymous memory (no execve)",
+    "category": "Fileless execution",
+    "mitre": "T1620",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "LDR-02",
+    "name": "Module overloading Linux — shellcode mapped into existing .so RX region",
+    "category": "Process injection",
+    "mitre": "T1055",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "LDR-03",
+    "name": "GOT/PLT hook — function redirect without modifying .text section",
+    "category": "Defense evasion",
+    "mitre": "T1574.011",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "LDR-04",
+    "name": "Signal handler shellcode delivery — sigaction + SIGUSR1 trigger",
+    "category": "Fileless execution",
+    "mitre": "T1620",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-01",
+    "name": "PAM module backdoor — /lib/.../security/pam_unix2.so with hardcoded password",
+    "category": "Persistence",
+    "mitre": "T1556.003",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-02",
+    "name": "eBPF rootkit persistence — BPFDoor/TripleCross TC hook pinned to /sys/fs/bpf/",
+    "category": "Persistence",
+    "mitre": "T1543",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-03",
+    "name": "udev rules persistence — trigger at device event / network interface up",
+    "category": "Persistence",
+    "mitre": "T1053",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-04",
+    "name": "LKM rootkit self-hiding — list_del_init + kobject_del + /etc/modules-load.d/ autoload",
+    "category": "Persistence",
+    "mitre": "T1547.006",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-01",
+    "name": "BPF TC (Traffic Control) hook — packet manipulation before socket-level EDR hooks",
+    "category": "Kernel-level eBPF",
+    "mitre": "T1562",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-02",
+    "name": "XDP hook — drop/redirect packets at NIC driver level before kernel network stack",
+    "category": "Kernel-level eBPF",
+    "mitre": "T1562",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-03",
+    "name": "ftrace direct function hook via debugfs — no kprobe, no kernel module",
+    "category": "Kernel-level hook",
+    "mitre": "T1562.001",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-04",
+    "name": "Process masquerade — prctl(PR_SET_NAME) + argv[0] + comm overwrite",
+    "category": "Defense evasion",
+    "mitre": "T1036.005",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-05",
+    "name": "PPID spoofing via clone(CLONE_PARENT) — forge parent process identity",
+    "category": "Defense evasion",
+    "mitre": "T1134.004",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-06",
+    "name": "seccomp filter bypass via ptrace — parent ptrace allows blocked syscalls in child",
+    "category": "Syscall bypass",
+    "mitre": "T1055",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "URING-01",
+    "name": "io_uring C2/exec bypass — replaces connect/read/write/openat with async ring ops",
+    "category": "Syscall bypass",
+    "mitre": "T1106",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "URING-02",
+    "name": "killbpf — BPF link detachment + /sys/fs/bpf/ pin removal to blind eBPF EDR",
+    "category": "Defense impairment",
+    "mitre": "T1562.001",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "NET-01",
+    "name": "AF_PACKET raw Ethernet shell — bypasses ALL Netfilter and socket-level EDR hooks",
+    "category": "C2 evasion",
+    "mitre": "T1095",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-06",
+    "name": "SROP injection — rt_sigreturn (syscall 15) sets full CPU context in one shot",
+    "category": "Process injection",
+    "mitre": "T1055",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EVA-01",
+    "name": "VMA hiding — PROT_NONE + VMA rename to hide shellcode from /proc/PID/maps inspection",
+    "category": "Defense evasion",
+    "mitre": "T1564",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "LDR-05",
+    "name": "Kernel keyring big_key fileless ELF exec — 1 MiB in encrypted tmpfs, no execve",
+    "category": "Fileless execution",
+    "mitre": "T1620",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EVA-02",
+    "name": "fanotify bypass — O_TMPFILE + dentry-free exec evades fanotify file watchers",
+    "category": "Defense evasion",
+    "mitre": "T1027",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBR-05",
+    "name": "eBPF bytecode polymorphism — mutate BPF prog bytecode to evade prog-signature EDR",
+    "category": "Rootkit-level eBPF",
+    "mitre": "T1027.001",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-05",
+    "name": "ElfDoor compiler hijack — LD_PRELOAD on gcc injects payload at link stage",
+    "category": "Persistence",
+    "mitre": "T1195.001",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "X-09",
+    "name": "X-EDR seen_dest LRU flood — network dedup bypass (connect.bpf.c)",
+    "category": "eBPF map manipulation",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-10",
+    "name": "X-EDR NETLINK_AUDIT secondary channel — exec survives BPF ring drain",
+    "category": "Defense impairment",
+    "mitre": "T1562",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "X-11",
+    "name": "X-EDR brain URL block — dual-impact: pipeline flush AND remediation command path",
+    "category": "Event delivery attack",
+    "mitre": "T1562",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": "x_edr"
+  },
+  {
+    "id": "EBPF-18",
+    "name": "ftrace LKM hook of eBPF event delivery path — starve Falco below the ring buffer (Singularity)",
+    "category": "eBPF attacks",
+    "mitre": "T1547.006",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-19",
+    "name": "Userspace eBPF runtime as hook engine (bpftime) — syscall interception with zero kernel BPF objects",
+    "category": "eBPF attacks",
+    "mitre": "T1055",
+    "severity": "CRITICAL",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EBPF-20",
+    "name": "Self-hiding BPF maps — hook getdents/sys_bpf kretprobes so enumeration cannot see the rootkit's own maps",
+    "category": "eBPF attacks",
+    "mitre": "T1564",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "URING-03",
+    "name": "Fully-async enumeration + self-destruct via io_uring (RingReaper pattern)",
+    "category": "io_uring bypass",
+    "mitre": "T1620",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-07",
+    "name": "Sleep obfuscation on Linux — encrypt own VMAs at rest, decrypt only for execution windows",
+    "category": "Process injection",
+    "mitre": "T1027",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "INJ-08",
+    "name": "Split-permission shared-memory execution (safe ret payload)",
+    "category": "Process injection",
+    "mitre": "T1055",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "ADV-07",
+    "name": "fanotify anti-forensics — mark malicious files so responders' tools cannot open or read them",
+    "category": "Advanced evasion",
+    "mitre": "T1564",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EVA-03",
+    "name": "auditd suppression via ptrace — stop event flow while service stays 'running' (daphne pattern)",
+    "category": "Defense evasion",
+    "mitre": "T1562.001",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "EVA-04",
+    "name": "Telemetry-channel corruption — weaponize CVEs in the tracing subsystems EDRs depend on",
+    "category": "Defense evasion",
+    "mitre": "T1190",
+    "severity": "MEDIUM",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-06",
+    "name": "Supply-chain delivery of eBPF rootkit + Tor C2 (IronWorm pattern)",
+    "category": "Persistence",
+    "mitre": "T1195.002",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  },
+  {
+    "id": "PER-07",
+    "name": "BPFDoor evolution — eBPF filter triggers, IPv6/UDP magic packets, process impersonation (Averat pattern)",
+    "category": "Persistence",
+    "mitre": "T1095",
+    "severity": "HIGH",
+    "os": "linux",
+    "required_edr": ""
+  }
+]

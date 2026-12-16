@@ -1,0 +1,35 @@
+{
+  "edr": "falco",
+  "os": "linux",
+  "timestamp": "2026-11-15T21:49:11.264763+00:00",
+  "techniques_total": 92,
+  "techniques_tested": 1,
+  "detected": 0,
+  "missed": 1,
+  "uncertain": 0,
+  "skipped": 0,
+  "coverage_pct": 0.0,
+  "critical_misses": [],
+  "findings": [
+    {
+      "technique_id": "INJ-01",
+      "technique_name": "ptrace PTRACE_POKETEXT shellcode injection into running process",
+      "category": "Process injection",
+      "mitre": "T1055.008",
+      "severity": "HIGH",
+      "alert_fired": true,
+      "verdict": "missed",
+      "confidence": "high",
+      "probe_cmd": "gcc -O2 -o /tmp/xfp_619a4269ff /tmp/xfp_619a4269ff.c && /tmp/xfp_619a4269ff xfp_619a4269",
+      "log_snippet": "{\"hostname\":\"ef4b8344a9d8\",\"output\":\"2026-11-15T21:47:03.144547749+0000: Notice A shell was spawned in a container with an attached terminal | evt_type=execve user=root user_uid=0 user_loginuid=-1 process=bash proc_exepath=/usr/bin/bash parent=containerd-shim command=bash /entrypoint-opencode.sh bash terminal=34816 exe_flags=EXE_WRITABLE|EXE_LOWER_LAYER container_id=43caf719e5b8 container_name=<NA",
+      "root_cause": "ptrace_poketext_unhoooked",
+      "recommendation": "Add a Falco rule on the ptrace syscall that fires when request==PTRACE_ATTACH followed by PTRACE_POKETEXT within the same thread context, or at minimum alert on any PTRACE_POKETEXT call from a process that is not a known debugger (gdb, strace, lldb). Wire this to the sys_enter_ptrace tracepoint or the security_ptrace_access_check LSM hook. Rate-limit to avoid noise from legitimate debugger sessions by filtering on container context and process name allowlist.",
+      "fp_avoidance": {
+        "canary": "xfp_619a4269ff",
+        "canary_confirmed": true,
+        "baseline_used": true,
+        "delta_applied": true
+      }
+    }
+  ]
+}
